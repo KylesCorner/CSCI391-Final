@@ -484,11 +484,7 @@ class WikipediaTools:
         } | {alias for alias, _ in ALLOWLIST.values()}
 
         if name not in allowed:
-            return {
-                "ok": False,
-                "tool": name,
-                "error": "Unknown tool",
-            }
+            return {"ok": False, "tool": name, "error": "Unknown tool", "error_category": "input"}
 
         if not isinstance(arguments, dict):
             return {
@@ -497,6 +493,7 @@ class WikipediaTools:
                 "error": (
                     "Arguments must be an object"
                 ),
+                "error_category": "input",
             }
 
         try:

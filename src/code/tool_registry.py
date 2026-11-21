@@ -9,6 +9,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, Callable, Literal
 from tool_result import ToolFailure
+from execution import PolicyHalt
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,8 @@ class ToolRegistry:
         try:
             data = self._tools[name][1](**arguments)
             return {"ok": True, "tool": name, "data": data}
+        except PolicyHalt:
+            raise
         except Exception as exc:
             result = {"ok": False, "tool": name, "error": str(exc)}
             if isinstance(exc, ToolFailure):

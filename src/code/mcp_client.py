@@ -11,6 +11,8 @@ from jsonschema import Draft202012Validator, ValidationError
 from mcp import ClientSession
 from mcp.client.stdio import stdio_client
 from mcp.types import PaginatedRequestParams
+from mcp.types import CONNECTION_CLOSED, REQUEST_TIMEOUT, INVALID_PARAMS
+from mcp.shared.exceptions import MCPError
 
 from tool_result import ToolFailure
 from tracing import Trace, sanitized_arguments
@@ -31,6 +33,11 @@ def classify(exc: Exception) -> ToolFailure:
                     leaves[0] if leaves else ToolFailure("MCP operation failed"))
     if isinstance(exc, ToolFailure):
         return exc
+    if isinstance(exc, MCPError):
+        if exc.code in {CONNECTION_CLOSED, REQUEST_TIMEOUT}:
+            return ToolFailure("MCP connection closed or timed out", "transient")
+        if exc.code == INVALID_PARAMS:
+            return ToolFailure("MCP rejected input parameters", "input")
     if isinstance(exc, (TimeoutError, ConnectionError, EOFError, OSError,
                         anyio.EndOfStream, anyio.BrokenResourceError)):
         return ToolFailure("MCP connection failed or timed out", "transient")
@@ -45,7 +52,7 @@ def decode(result: Any) -> Any:
         for category in ("input", "transient", "fatal"):
             if f"ENCORE_{category.upper()}:" in text:
                 raise ToolFailure(f"Wikipedia MCP {category} failure", category)
-        raise ToolFailure("Wikipedia MCP returned an error", "fatal")
+        raise ToolFailure("Wikipedia MCP error: server rejected call", "fatal")
     data = result.structured_content
     if data is None:
         texts = [block.text for block in result.content if getattr(block, "type", None) == "text"]
@@ -59,7 +66,7 @@ def decode(result: Any) -> Any:
         else:
             data = texts
     if isinstance(data, dict) and (data.get("error") or data.get("status") in {"error", "failed"}):
-        raise ToolFailure("Wikipedia MCP returned an application error", "fatal")
+        raise ToolFailure("Wikipedia MCP error: application failure", "fatal")
     return data
 
 
@@ -110,6 +117,7 @@ class WikipediaMCP:
         await self._request(session, "mcp_init", session.initialize)
         tools = []
         cursor = None
+        seen_cursors = set()
         while True:
             page = await self._request(session, "mcp_list", lambda: session.list_tools(
                 params=PaginatedRequestParams(cursor=cursor) if cursor else None))
@@ -117,8 +125,9 @@ class WikipediaMCP:
             cursor = page.next_cursor
             if not cursor:
                 break
-            if len(tools) > 200:
+            if len(tools) > 200 or cursor in seen_cursors:
                 raise ToolFailure("Unbounded MCP discovery", "fatal")
+            seen_cursors.add(cursor)
         discovered = {}
         for tool in tools:
             if tool.name not in ALLOWLIST:
@@ -141,11 +150,16 @@ class WikipediaMCP:
             async with self.session_factory() as session:
                 await self._prepare(session)
         except Exception as exc:
-            raise classify(exc) from None
+            error = classify(exc)
+            self.trace.emit("mcp_discovery_error", **self.server, status="error",
+                            error_category=error.category)
+            raise error from None
         return list(deepcopy(self.schemas).values())
 
     async def call(self, name, arguments):
         if name not in ALLOWLIST:
+            self.trace.emit("mcp_call", **self.server, tool="[not allowlisted]",
+                            arguments={}, status="error", error_category="input", elapsed_ms=0)
             raise ToolFailure("MCP tool is not allowlisted", "input")
         for attempt in (1, 2):
             try:
@@ -155,6 +169,9 @@ class WikipediaMCP:
                     try:
                         Draft202012Validator(self.schemas[name]["parameters"]).validate(arguments)
                     except ValidationError:
+                        self.trace.emit("mcp_call", **self.server, tool=name,
+                            arguments=sanitized_arguments(arguments), status="error",
+                            error_category="input", elapsed_ms=0, attempt=attempt)
                         raise ToolFailure("Arguments do not match discovered MCP schema", "input") from None
                     return await self._request(session, "mcp_call",
                         lambda: session.call_tool(name, arguments=arguments),

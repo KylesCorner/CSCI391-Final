@@ -15,6 +15,8 @@ from mcp_client import WikipediaMCP, ALLOWLIST, decode
 from tool_result import ToolFailure
 from tracing import Trace
 from router import Domain, route, validate_route
+from mcp.shared.exceptions import MCPError
+from mcp.types import CONNECTION_CLOSED, INVALID_PARAMS
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "wikipedia_mcp.json").read_text())
 
@@ -106,6 +108,8 @@ def test_call_order_result_and_private_trace(tmp_path):
     ([ConnectionError(), ConnectionError()], "transient", 2),
     ([ToolFailure("bad input", "input")], "input", 1),
     ([ToolFailure("fatal", "fatal")], "fatal", 1),
+    ([MCPError(CONNECTION_CLOSED, "crashed")], None, 2),
+    ([MCPError(INVALID_PARAMS, "bad")], "input", 1),
 ])
 def test_read_retry_boundaries(tmp_path, failures, category, attempts):
     session = Session()
@@ -161,6 +165,83 @@ def test_prompt_injection_is_data_not_executable():
 
 
 def test_router_history_and_validated_fallback():
-    assert route("Find music history on this day") == Domain.HISTORY
+    assert route("Find music history on this day",
+                 classifier=lambda prompt: '{"domains":["history"]}') == Domain.HISTORY
     assert validate_route("malformed-model-route") == Domain.GENERAL
     assert validate_route(None) == Domain.GENERAL
+
+
+def test_subprocess_environment_excludes_credentials(monkeypatch):
+    from wikipedia_tools import WikipediaTools
+    monkeypatch.setenv("OPENAI_API_KEY", "test-secret")
+    monkeypatch.setenv("LISTENBRAINZ_TOKEN", "test-secret")
+    monkeypatch.setenv("WIKIPEDIA_ACCESS_TOKEN", "not-needed")
+    monkeypatch.setenv("WIKIPEDIA_USER_AGENT", "Encore/0.1 (test)")
+    params = WikipediaTools._server_params()
+    assert params.env["PYTHON_DOTENV_DISABLED"] == "1"
+    assert not {"OPENAI_API_KEY", "LISTENBRAINZ_TOKEN", "WIKIPEDIA_ACCESS_TOKEN"} & params.env.keys()
+
+
+def test_registry_preserves_mcp_error_category(tmp_path):
+    from tool_registry import ToolRegistry, ToolMetadata
+    registry = ToolRegistry()
+    registry.register_group(
+        [{"name": "test", "parameters": {"type": "object"}}],
+        lambda name, args: {"ok": False, "tool": name, "error": "unavailable",
+                            "error_category": "transient"},
+        metadata=ToolMetadata(source="Wikipedia", cost="free"),
+    )
+    assert registry.execute_tool("test", {})["error_category"] == "transient"
+
+
+def test_runtime_schemas_reach_ollama_and_result_returns_to_agent(tmp_path):
+    from agent import EncoreAgent
+    from wikipedia_tools import WikipediaTools
+    session = Session()
+    session.tools[1].input_schema["properties"]["runtime_marker"] = {"type": "string"}
+
+    class Local:
+        def __init__(self):
+            self.requests = []
+
+        def chat(self, messages, *, tools=None):
+            self.requests.append((list(messages), tools))
+            if len(self.requests) == 1:
+                return {"message": {"tool_calls": [{"function": {
+                    "name": "wikipedia_summary", "arguments": {"title": "Django Reinhardt"}
+                }}]}}
+            return {"message": {"content": "Found sourced context."}}
+
+    local = Local()
+    with WikipediaTools(trace=Trace(tmp_path), session_factory=session.connect) as wiki:
+        with EncoreAgent(local=local, wikipedia=wiki,
+                         brainz=SimpleNamespace(execute_tool=lambda name, args: {})) as agent:
+            agent.trace = Trace(tmp_path)
+            result = agent.ask("Explain music history", allow_cloud=False)
+    exposed = {tool["function"]["name"]: tool["function"] for tool in local.requests[0][1]}
+    assert "runtime_marker" in exposed["wikipedia_summary"]["parameters"]["properties"]
+    assert "Do not use this when" in exposed["wikipedia_summary"]["description"]
+    assert len([name for name in exposed if name.startswith("wikipedia_")]) == 5
+    assert result.tool_log[0]["result"]["data"]["result"] == FIXTURE["summary"]
+
+
+def test_launcher_does_not_turn_network_failure_into_empty_success(monkeypatch):
+    import runpy
+    import requests
+    from wikipedia_mcp.wikipedia_client import WikipediaClient
+    # Restore the third-party class and environment after loading the shim.
+    for name in ("__init__", "search", "get_summary", "get_sections", "extract_facts"):
+        monkeypatch.setattr(WikipediaClient, name, getattr(WikipediaClient, name))
+    monkeypatch.setenv("PYTHON_DOTENV_DISABLED", "1")
+    runpy.run_path(str(Path(__file__).parents[1] / "src/code/wikipedia_mcp_launcher.py"))
+
+    def disconnected(*args, **kwargs):
+        raise requests.exceptions.ConnectionError("private details must not leak")
+
+    monkeypatch.setattr(requests, "get", disconnected)
+    raw = SimpleNamespace(api_url="https://en.wikipedia.org/w/api.php",
+                          _get_request_headers=lambda: {},
+                          _add_variant_to_params=lambda params: params)
+    with pytest.raises(RuntimeError, match="ENCORE_TRANSIENT") as error:
+        WikipediaClient.search(raw, "Jazz")
+    assert "private details" not in str(error.value)

@@ -19,8 +19,60 @@ ARTIST_ID = "b7ffd2af-418f-4be2-bdd1-22f8b48613da"  # Sample valid-format MBID
 def test_tool_schemas():
     definitions = tool_definitions()
     names = [item["name"] for item in definitions]
-    assert len(names) == len(set(names)) == 9
+    assert len(names) == len(set(names)) == 10
     assert "musicbrainz_find_recordings" in names
+    assert "musicbrainz_get_artist_recordings" in names
+
+
+def test_artist_recordings_reject_title_hits_and_duplicate_songs(monkeypatch):
+    tool = object.__new__(BrainzTools)
+    artist_id = "11111111-1111-4111-8111-111111111111"
+    other_id = "22222222-2222-4222-8222-222222222222"
+
+    def row(mbid, title, credit):
+        return {"id": mbid, "title": title, "artist-credit": [
+            {"name": "Fixture performer", "artist": {"id": credit, "name": "Fixture performer"}}
+        ]}
+
+    rows = [row("wrong", "Benny Goodman", other_id), row("one", "Fixture tune A", artist_id),
+            row("one", "Fixture tune A", artist_id), row("another-version", " fixture TUNE a ", artist_id),
+            row("two", "Fixture tune B", artist_id)]
+
+    def get(service, path, params):
+        assert params["query"] == f"arid:{artist_id}"
+        assert path == "recording"
+        return {"count": len(rows), "recordings": rows}
+
+    monkeypatch.setattr(tool, "_get", get)
+    result = tool.musicbrainz_get_artist_recordings(artist_id, limit=5)
+    assert result["returned"] == 2
+    assert [row["mbid"] for row in result["recordings"]] == ["one", "two"]
+    assert all(artist_id in row["artist_mbids"] for row in result["recordings"])
+    assert result["warning"]
+
+
+def test_artist_recordings_pages_past_irrelevant_hits(monkeypatch):
+    tool = object.__new__(BrainzTools)
+    artist_id = "11111111-1111-4111-8111-111111111111"
+    offsets = []
+
+    def get(service, path, params):
+        offsets.append(params["offset"])
+        if params["offset"] == 0:
+            return {"count": 2, "recordings": [{"id": "wrong", "title": "Unrelated", "artist-credit": []}]}
+        return {"count": 2, "recordings": [{"id": "right", "title": "Fixture tune",
+            "artist-credit": [{"name": "Fixture performer", "artist": {"id": artist_id}}]}]}
+
+    monkeypatch.setattr(tool, "_get", get)
+    assert tool.musicbrainz_get_artist_recordings(artist_id, limit=1)["returned"] == 1
+    assert offsets == [0, 1]
+
+
+def test_artist_recordings_require_valid_artist_mbid():
+    tool = object.__new__(BrainzTools)
+    result = tool.execute_tool("musicbrainz_get_artist_recordings", {"artist_mbid": "Benny Goodman"})
+    assert not result["ok"]
+    assert result["error_category"] == "input"
 
 
 

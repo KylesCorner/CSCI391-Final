@@ -49,6 +49,7 @@ def _encore_init(self, *args, **kwargs):
         language=self.base_language,
         extract_format=wikipediaapi.ExtractFormat.WIKI,
         timeout=20,
+        max_retries=0,
     )
 
 
@@ -66,6 +67,12 @@ def _guard(operation):
             raise RuntimeError(f"ENCORE_{category.upper()}: Wikipedia HTTP failure") from None
         except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
             raise RuntimeError("ENCORE_TRANSIENT: Wikipedia network failure") from None
+        except (wikipediaapi.WikiHttpTimeoutError, wikipediaapi.WikiConnectionError,
+                wikipediaapi.WikiRateLimitError):
+            raise RuntimeError("ENCORE_TRANSIENT: Wikipedia network failure") from None
+        except wikipediaapi.WikiHttpError as exc:
+            category = "transient" if getattr(exc, "status_code", 0) >= 500 else "fatal"
+            raise RuntimeError(f"ENCORE_{category.upper()}: Wikipedia HTTP failure") from None
         except Exception as exc:
             if str(exc).startswith("ENCORE_"):
                 raise

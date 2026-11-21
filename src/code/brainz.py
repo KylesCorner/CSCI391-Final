@@ -12,6 +12,7 @@ from uuid import UUID
 
 import httpx
 from dotenv import load_dotenv
+from tool_result import ToolFailure, failure
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
@@ -21,7 +22,8 @@ _MB_NEXT = 0.0
 # Provider-neutral specifications used by the agent.
 _TOOL_SPECS = [
     ("musicbrainz_search_artists", "Search artist names in MusicBrainz.", {"query": "string", "limit": "integer"}, ["query"]),
-    ("musicbrainz_search_recordings", "Broad MusicBrainz recording search; use only when title and artist are NOT both specified.", {"query": "string", "limit": "integer"}, ["query"]),
+    ("musicbrainz_search_recordings", "Broad discovery search. A bare query searches recording TITLES, not performers. Do not use this for recordings BY a named artist; resolve the artist MBID and use musicbrainz_get_artist_recordings.", {"query": "string", "limit": "integer"}, ["query"]),
+    ("musicbrainz_get_artist_recordings", "Find recordings BY a resolved artist MBID, checking recording artist credits. Use after musicbrainz_search_artists when the user names an artist but no song title. Returns distinct MBIDs and song titles; do not use for an exact title search or claim these are ranked top tracks.", {"artist_mbid": "string", "limit": "integer"}, ["artist_mbid"]),
     ("musicbrainz_find_recordings", "Find recordings matching an exact title AND a specific artist. Prefer this when both are provided.", {"title": "string", "artist": "string", "limit": "integer"}, ["title", "artist"]),
     ("musicbrainz_lookup_artist", "Look up an artist by MusicBrainz ID (MBID).", {"mbid": "string"}, ["mbid"]),
     ("musicbrainz_lookup_recording", "Look up a recording and its releases by MBID.", {"mbid": "string"}, ["mbid"]),
@@ -92,6 +94,9 @@ def _recording(raw: dict[str, Any]) -> dict[str, Any]:
         "mbid": raw.get("id"),
         "title": raw.get("title"),
         "artist": _artist_credit(raw),
+        "artist_mbids": [part["artist"]["id"] for part in raw.get("artist-credit", [])
+                         if isinstance(part, dict) and isinstance(part.get("artist"), dict)
+                         and part["artist"].get("id")],
         "length_ms": raw.get("length"),
         "first_release_date": raw.get("first-release-date"),
         "score": raw.get("score"),
@@ -144,7 +149,8 @@ class BrainzTools:
                 time.sleep(2 ** attempt)
                 continue
             if response.is_error:
-                raise RuntimeError(f"{service} HTTP {response.status_code}: {response.text[:200]}")
+                category = "transient" if response.status_code in (429, 500, 502, 503, 504) else "fatal"
+                raise ToolFailure(f"{service} HTTP {response.status_code}", category)
             return {} if response.status_code == 204 else response.json()
         raise RuntimeError(f"{service} request failed")
 
@@ -170,6 +176,52 @@ class BrainzTools:
             "query": query,
             "total_matches": result.get("count", 0),
             "recordings": [_recording(r) for r in result.get("recordings", [])],
+        }
+
+    def musicbrainz_get_artist_recordings(self, artist_mbid: str, limit: int = 5) -> dict[str, Any]:
+        """Search an artist's recording credits, not recordings bearing their name.
+
+        MBIDs identify recordings; also collapse normalized titles for a varied
+        selection. This is not a ranking and does not expand to related bands.
+        """
+        artist_mbid = _mbid(artist_mbid)
+        limit = _count(limit)
+        recordings = []
+        seen_ids, seen_titles = set(), set()
+        offset = 0
+        total = None
+        for _ in range(3):
+            page = self._get("MusicBrainz", "recording", {
+                "query": f"arid:{artist_mbid}", "limit": 100, "offset": offset, "fmt": "json",
+            })
+            rows = page.get("recordings", [])
+            total = page.get("count", total)
+            if not rows:
+                break
+            scanned = 0
+            for raw in rows:
+                scanned += 1
+                record = _recording(raw)
+                title_key = _normalize(record["title"] or "")
+                if (artist_mbid not in record["artist_mbids"] or not record["mbid"]
+                        or not title_key or record["mbid"] in seen_ids or title_key in seen_titles):
+                    continue
+                seen_ids.add(record["mbid"])
+                seen_titles.add(title_key)
+                recordings.append(record)
+                if len(recordings) == limit:
+                    break
+            offset += scanned
+            if len(recordings) == limit or (total is not None and offset >= total):
+                break
+        incomplete = total is not None and offset < total and len(recordings) < limit
+        return {
+            "artist_mbid": artist_mbid, "requested": limit, "returned": len(recordings),
+            "recordings": recordings,
+            "match_criteria": "Exact credited artist MBID; distinct recording MBIDs and normalized titles",
+            "search_complete": total is not None and offset >= total,
+            "warning": ("Additional search pages remain." if incomplete else
+                        "Fewer verified distinct titles found than requested.") if len(recordings) < limit else None,
         }
 
     def musicbrainz_find_recordings(
@@ -402,5 +454,7 @@ class BrainzTools:
             return {"ok": False, "tool": name, "error": "Tool arguments must be an object"}
         try:
             return {"ok": True, "tool": name, "data": getattr(self, name)(**arguments)}
-        except (ValueError, TypeError, RuntimeError, httpx.HTTPError) as exc:
-            return {"ok": False, "tool": name, "error": str(exc)}
+        except httpx.HTTPError:
+            return failure(name, ToolFailure("Music API network request failed", "transient"))
+        except (ValueError, TypeError, RuntimeError) as exc:
+            return failure(name, exc)

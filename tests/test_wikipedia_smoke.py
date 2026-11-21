@@ -294,6 +294,7 @@ def test_live_mcp_connection():
         "extract_key_facts",
         "get_sections",
     } <= set(names)
+    assert len(names) == 4
 
 
 @pytest.mark.skipif(
@@ -321,6 +322,25 @@ def test_live_wikipedia_search_and_summary():
     assert search["ok"], search
     assert summary["ok"], summary
     assert summary["data"]["result"]
+
+
+@pytest.mark.skipif(
+    os.getenv("RUN_WIKIPEDIA_LIVE") != "1",
+    reason="Set RUN_WIKIPEDIA_LIVE=1",
+)
+def test_live_facts_sections_and_missing_article():
+    with WikipediaTools() as wiki:
+        facts = wiki.execute_tool("wikipedia_facts", {"title": "Django Reinhardt", "count": 2})
+        sections = wiki.execute_tool("wikipedia_sections", {"title": "Django Reinhardt"})
+        missing = wiki.execute_tool("wikipedia_summary", {
+            "title": "Encore nonexistent test article 8e2e74e0d4494aa08e6caa011c649ae4"
+        })
+    assert facts["ok"], facts
+    assert sections["ok"], sections
+    assert facts["data"]["result"]["facts"]
+    assert sections["data"]["result"]["sections"]
+    assert not missing["ok"], missing
+    assert missing["error_category"] == "input"
 
 
 @pytest.mark.skipif(
