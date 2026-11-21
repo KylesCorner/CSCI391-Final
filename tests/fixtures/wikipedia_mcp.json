@@ -1,0 +1,30 @@
+{
+  "provenance": "Allowlisted input schemas recorded from wikipedia-mcp 2.0.1 tools/list. Summary excerpt recorded from live Django Reinhardt retrieval; shortened for unit tests. These fixtures are never a production discovery fallback.",
+  "tools": [
+    {
+      "name": "search_wikipedia",
+      "description": "Search Wikipedia for articles matching a query.",
+      "input_schema": {"properties": {"query": {"type": "string", "description": "The search term to look up on Wikipedia."}, "limit": {"default": 10, "type": "integer", "description": "Maximum number of results to return (1-500)."}}, "required": ["query"], "type": "object", "additionalProperties": false},
+      "annotations": {"read_only_hint": true}
+    },
+    {
+      "name": "get_summary",
+      "description": "Get a summary of a Wikipedia article.\n\nReturns a dictionary with the title and summary string. On error,\nincludes an error message instead of a summary.",
+      "input_schema": {"properties": {"title": {"type": "string"}}, "required": ["title"], "type": "object", "additionalProperties": false},
+      "annotations": {"read_only_hint": true}
+    },
+    {
+      "name": "extract_key_facts",
+      "description": "Extract key facts from a Wikipedia article, optionally focused on a topic.\n\nReturns a dictionary containing a list of facts.",
+      "input_schema": {"properties": {"title": {"type": "string"}, "topic_within_article": {"default": "", "type": "string"}, "count": {"default": 5, "type": "integer"}}, "required": ["title"], "type": "object", "additionalProperties": false},
+      "annotations": {"read_only_hint": true}
+    },
+    {
+      "name": "get_sections",
+      "description": "Get the sections of a Wikipedia article.\n\nReturns a dictionary with the article title and list of sections.",
+      "input_schema": {"properties": {"title": {"type": "string"}}, "required": ["title"], "type": "object", "additionalProperties": false},
+      "annotations": {"read_only_hint": true}
+    }
+  ],
+  "summary": {"title": "Django Reinhardt", "summary": "He was one of the first major jazz talents to emerge in Europe and has been hailed as one of its most significant exponents."}
+}
