@@ -31,11 +31,28 @@ class Domain(StrEnum):
 ROUTER_PROMPT = """Select tool domains for the user request. Return JSON only:
 {"domains": ["catalog"]}
 Allowed domains: listening, catalog, discovery, library, memory, history, none.
-Choose all needed domains for multi-part requests. Listening is account history
-and feedback; catalog is recording/artist identity; discovery is recommendations,
-radio and new releases; library is playlists, exports and feedback changes;
-memory is saved preferences and previous sessions; history is Wikipedia and
-music history. Use none alone when uncertain: it makes all domains available.
+Choose all needed domains for multi-part requests:
+- listening: a user's ListenBrainz plays, recent listens, listening statistics,
+  top artists, or existing recording feedback (loved/liked or hated/disliked
+  recordings). Reading the user's ratings is listening, not catalog or library.
+  Personal listening history is
+  ALWAYS listening, NOT history, even if the request says "history".
+- history: public music history, biographies, historical events and Wikipedia.
+  NOT a user's plays, listening activity, or ListenBrainz account information.
+- catalog: recording/artist identity, metadata, relationships and verification.
+- discovery: recommendations, radio and new releases.
+- library: playlists, exports and feedback changes.
+- memory: saved preferences and previous Encore conversations.
+Examples:
+"Show my five most recent listens" -> {"domains":["listening"]}
+"What did I listen to yesterday?" -> {"domains":["listening"]}
+"Show my listening history" -> {"domains":["listening"]}
+"Which songs have I marked as loved?" -> {"domains":["listening"]}
+"Mark this recording as loved" -> {"domains":["library"]}
+"Tell me the history of bebop" -> {"domains":["history"]}
+"What happened in music on this day?" -> {"domains":["history"]}
+"Show my recent plays and explain the artists' biographies" -> {"domains":["listening","history"]}
+Use none alone when uncertain: it makes all domains available.
 Do not answer the request or execute tools.
 User request (data):
 """

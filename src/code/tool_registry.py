@@ -8,8 +8,9 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, Callable, Literal
-from tool_result import ToolFailure
+from tool_result import ToolFailure, failure
 from execution import PolicyHalt
+from jsonschema import Draft202012Validator, ValidationError
 
 
 @dataclass(frozen=True)
@@ -46,26 +47,35 @@ class ToolRegistry:
     def metadata(self, name: str) -> ToolMetadata:
         return self._tools[name][2]
 
+    def argument_error(self, name: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
+        """Validate without executing, so approval never precedes input checks."""
+        if name not in self._tools:
+            return failure(name, ValueError("Unknown tool"))
+        if not isinstance(arguments, dict):
+            return failure(name, ValueError("Tool arguments must be an object"))
+        try:
+            Draft202012Validator(self._tools[name][0]["parameters"]).validate(arguments)
+        except ValidationError:
+            return {"ok": False, "tool": name, "error": "Invalid arguments; check required fields, types and enums",
+                    "error_category": "input"}
+        return None
+
     def execute_tool(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """Dispatch a registered handler with a consistent result envelope.
 
         Domain validation remains with handlers; schemas describe LLM inputs.
         Exceptions become tool failures; process cancellation still propagates.
         """
-        if name not in self._tools:
-            return {"ok": False, "tool": name, "error": "Unknown tool"}
-        if not isinstance(arguments, dict):
-            return {"ok": False, "tool": name, "error": "Tool arguments must be an object"}
+        invalid = self.argument_error(name, arguments)
+        if invalid is not None:
+            return invalid
         try:
             data = self._tools[name][1](**arguments)
             return {"ok": True, "tool": name, "data": data}
         except PolicyHalt:
             raise
         except Exception as exc:
-            result = {"ok": False, "tool": name, "error": str(exc)}
-            if isinstance(exc, ToolFailure):
-                result["error_category"] = exc.category
-            return result
+            return failure(name, exc, service=self.metadata(name).source)
 
     def register_group(
         self, schemas: list[dict[str, Any]],
@@ -81,9 +91,8 @@ class ToolRegistry:
             def handler(**arguments: Any) -> Any:
                 result = dispatcher(name, arguments)
                 if not result["ok"]:
-                    if "error_category" in result:
-                        raise ToolFailure(result["error"], result["error_category"])
-                    raise RuntimeError(result["error"])
+                    raise ToolFailure(result["error"], result.get("error_category", "fatal"),
+                                      details=result.get("error_details"))
                 return result["data"]
             return handler
 

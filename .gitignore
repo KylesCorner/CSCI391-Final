@@ -41,3 +41,5 @@ Thumbs.db
 
 # Private runtime traces
 traces/
+memory/
+.cache/

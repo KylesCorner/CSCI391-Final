@@ -213,17 +213,17 @@ def test_listenbrainz_sitewide_statistics():
 
 @pytest.mark.skipif(
     os.getenv("RUN_LISTENBRAINZ_LIVE") != "1"
-    or not os.getenv("LISTENBRAINZ_USERNAME")
+    or not os.getenv("LISTENBRAINZ_USER")
     or not os.getenv("MUSICBRAINZ_CONTACT"),
     reason=(
-        "Set RUN_LISTENBRAINZ_LIVE=1, LISTENBRAINZ_USERNAME, and "
+        "Set RUN_LISTENBRAINZ_LIVE=1, LISTENBRAINZ_USER, and "
         "MUSICBRAINZ_CONTACT for live API tests"
     ),
 )
 def test_listenbrainz_recent_listens():
     with BrainzTools() as brainz:
         result = brainz.execute_tool("listenbrainz_recent_listens", {
-            "username": os.environ["LISTENBRAINZ_USERNAME"], "count": 3,
+            "username": os.environ["LISTENBRAINZ_USER"], "count": 3,
         })
     assert result["ok"], result
     assert isinstance(result["data"]["listens"], list)

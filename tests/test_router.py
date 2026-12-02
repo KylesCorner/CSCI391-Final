@@ -122,9 +122,29 @@ def test_missing_classifier_never_uses_keyword_routing():
     assert decision.reason == "classifier_unavailable"
 
 
+def test_router_prompt_disambiguates_personal_listens_without_keyword_override():
+    from router import ROUTER_PROMPT
+    assert "Personal listening history" in ROUTER_PROMPT
+    assert "NOT a user's plays" in ROUTER_PROMPT
+    # Valid-but-wrong semantic answers require recovery, not a hidden regex rule.
+    result = ToolRouter(classifier=lambda prompt: '{"domain":"history"}').route(
+        "Show my five most recent listens")
+    assert result.domains == (Domain.HISTORY,)
+
+
 def test_unimplemented_domain_does_not_invent_tools():
     result = ToolRouter.filter_tools(
         [{"name": "final_answer"}, {"name": "wikipedia_summary"}],
         parse_route('{"domain":"library"}'),
     )
     assert result == [{"name": "final_answer"}]
+
+
+@pytest.mark.parametrize("domain", ["listening", "catalog", "discovery", "library", "memory"])
+def test_all_new_tools_match_their_declared_domain(domain):
+    from music_tools import SPECS, tool_definitions
+    definitions = tool_definitions() + [{"name": "final_answer"}]
+    selected = ToolRouter.filter_tools(definitions, parse_route(json.dumps({"domain": domain})))
+    assert {spec["name"] for spec in selected} == {
+        spec["name"] for spec in SPECS if spec["domain"] == domain
+    } | {"final_answer"}

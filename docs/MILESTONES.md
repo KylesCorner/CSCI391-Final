@@ -49,17 +49,17 @@
 
 ## Milestone 2 — Assignment-compliant MCP client (Part 3 client, 10 points)
 
-- [ ] Review the source code of `wikipedia-mcp`; pin **exact version/commit** and document what filesystem, network, and credentials it can access.
-- [ ] Justify the **stdio** transport and show **initialize → `tools/list` → `tools/call`** through MCP Python SDK `ClientSession`.
-- [ ] Log negotiated protocol version, server name, and server version in traces.
-- [ ] **Discover schemas at runtime** and convert allowed discovered tools to Ollama's function format. Do **not** substitute a manually maintained schema copy for discovery.
-- [ ] Enforce a **2–4 tool allowlist**; all others must be hidden from the model. Append a **“do not use this when …”** sentence to each allowed tool's exposed description.
-- [ ] Add a new domain to the existing Lab 4 router enum (such as `history` or `context`) with validated fallback routing.
-- [ ] Convert every MCP reply into the midterm `ToolResult` contract; distinguish **input**, **transient**, and **fatal** failures. Never treat an error as an empty successful result.
-- [ ] Implement a hard `tools/call` timeout with cancellation; retry transient **read** failures at most once with backoff; never blindly retry writes.
-- [ ] Treat MCP content as **untrusted data** in delimited context; do not let it issue instructions or directly update memory.
-- [ ] Add `mcp_init`, `mcp_list`, and `mcp_call` JSONL events, including sanitized arguments, tool, server, status/error category, and elapsed time.
-- [ ] Record representative tool fixtures so **unit tests run with the server disconnected**.
+- [x] Review the source code of `wikipedia-mcp`; pin **exact version/commit** and document what filesystem, network, and credentials it can access. See [MCP review](MCP_CLIENT.md).
+- [x] Justify the **stdio** transport and show **initialize → `tools/list` → `tools/call`** through MCP Python SDK `ClientSession`.
+- [x] Log negotiated protocol version, server name, and server version in traces.
+- [x] **Discover schemas at runtime** and convert allowed discovered tools to Ollama's function format. Do **not** substitute a manually maintained schema copy for discovery.
+- [x] Enforce a **2–4 tool allowlist**; all others must be hidden from the model. Append a **“do not use this when …”** sentence to each allowed tool's exposed description.
+- [ ] Add a new domain to the existing Lab 4 router enum (such as `history` or `context`) with validated fallback routing. **Local history enum, validated fallback and route filtering implemented; original Lab 4 router absent, compatibility not verified.**
+- [ ] Convert every MCP reply into the midterm `ToolResult` contract; distinguish **input**, **transient**, and **fatal** failures. Never treat an error as an empty successful result. **Typed local contract/categories implemented; original midterm contract absent, compatibility not verified.**
+- [x] Implement a hard `tools/call` timeout with cancellation; retry transient **read** failures at most once with backoff; never blindly retry writes.
+- [x] Treat MCP content as **untrusted data** in delimited context; do not let it issue instructions or directly update memory. **Context separation and hidden-tool rejection tested; no claim of universal model injection immunity.**
+- [x] Add `mcp_init`, `mcp_list`, and `mcp_call` JSONL events, including sanitized arguments, tool, server, status/error category, and elapsed time.
+- [x] Record representative tool fixtures so **unit tests run with the server disconnected**.
 
 **Done when:** MCP is safe, discoverable, scoped, observable, and testable offline—not merely connected.
 

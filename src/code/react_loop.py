@@ -6,7 +6,8 @@ import time
 from typing import Any
 
 from execution import AgentResult, LoopContext, PolicyHalt, RunStatus
-from tracing import sanitized_arguments, result_summary, scrub, untrusted_context
+from tracing import sanitized_arguments, result_summary, untrusted_context
+from tool_result import bounded_result, failure
 
 
 FINAL_ANSWER_TOOL = {
@@ -63,10 +64,36 @@ class ReActLoop:
         repeated = 0
         calls_used = 0
         had_error = False
+        recovery_used = False
 
         def emit(event, **fields):
             if context.trace is not None:
                 context.trace.emit(event, **fields)
+
+        def recover(reason, step):
+            nonlocal recovery_used, schemas, allowed
+            if recovery_used or step >= context.max_steps:
+                return False
+            recovery_used = True
+            previous = allowed
+            if context.recover_tools is not None:
+                try:
+                    expanded = context.recover_tools()
+                    schemas = [spec for spec in expanded if spec["name"] != "final_answer"]
+                    schemas.append(FINAL_ANSWER_TOOL)
+                    allowed = {spec["name"] for spec in schemas}
+                except Exception:
+                    emit("route_recovery", step=step, reason=reason, attempt=1, status="error")
+                    return False
+            context.messages.append({"role": "system", "content":
+                "Execution notice: the previous response was empty or requested a tool outside "
+                "the selected route. Reconsider the original user request using the currently "
+                "available tools. Call a suitable tool, ask for missing information, or answer "
+                "honestly about limitations. Do not replay completed actions. All original "
+                "approval and safety rules still apply. This is the only recovery attempt."})
+            emit("route_recovery", step=step, reason=reason, attempt=1, status="ok",
+                 expanded=bool(allowed - previous), tools=sorted(allowed))
+            return True
 
         def finish(answer, step, status, confidence="low", sources=None):
             result = AgentResult(answer=answer.strip(), steps=step, tool_log=log,
@@ -92,15 +119,22 @@ class ReActLoop:
                 content = reply.get("content") or ""
                 if not isinstance(content, str):
                     raise ValueError("Invalid assistant content")
-            except Exception:
+            except Exception as exc:
+                error = failure("execution_model", exc, service="execution model", operation="generate")
                 emit("llm_call", step=step, status="error",
+                     error=error["error"], error_category=error["error_category"],
+                     error_details=error.get("error_details", {}),
                      elapsed_ms=round((time.monotonic()-started)*1000, 3))
-                return finish("The model could not continue this request.", step, RunStatus.STUCK)
+                previous = (" Earlier successful tool results remain in this conversation."
+                            if any(row["result"].get("ok") for row in log) else "")
+                return finish(f"The execution model could not continue: {error['error']}{previous}",
+                              step, RunStatus.STUCK)
             emit("llm_call", step=step, status="ok",
                  requested_tools=[call.get("function", {}).get("name", "[malformed]")
                                   if isinstance(call, dict) and isinstance(call.get("function"), dict)
                                   else "[malformed]" for call in calls],
-                 response_type="tool_calls" if calls else "text",
+                 response_type="tool_calls" if calls else "text" if content.strip() else "empty",
+                 content_chars=len(content.strip()),
                  elapsed_ms=round((time.monotonic()-started)*1000, 3))
             assistant = {"role": "assistant", "content": content}
             if calls:
@@ -109,6 +143,12 @@ class ReActLoop:
 
             if not calls:
                 if not content.strip():
+                    had_error = True
+                    if recover("empty_response", step):
+                        continue
+                    if not recovery_used and step >= context.max_steps:
+                        return finish("Step budget exhausted before response recovery.", step,
+                                      RunStatus.BUDGET_EXCEEDED)
                     return finish("The model returned no answer or action.", step, RunStatus.STUCK)
                 # Compatibility with models that return text instead of final_answer.
                 status = RunStatus.LOW_CONFIDENCE if had_error else RunStatus.ANSWERED
@@ -116,6 +156,7 @@ class ReActLoop:
 
             terminal = None
             stalled = False
+            unavailable_tool = False
             for call in calls:
                 name = ""
                 arguments = {}
@@ -131,10 +172,12 @@ class ReActLoop:
                         raise ValueError("Invalid tool name")
                     arguments = _arguments(function.get("arguments", {}))
                     if terminal is not None or calls_used >= context.max_tool_calls:
-                        result = {"ok": False, "tool": name, "error": "Tool budget exhausted"}
+                        result = {"ok": False, "tool": name, "error": "Tool budget exhausted",
+                                  "error_category": "resource"}
                     else:
                         calls_used += 1
                         if name not in allowed:
+                            unavailable_tool = True
                             result = {"ok": False, "tool": name,
                                       "error": "Tool is not available on this route",
                                       "error_category": "input"}
@@ -163,19 +206,16 @@ class ReActLoop:
                                     cache[key] = result
                             stalled = stalled or repeated >= 3
                 except PolicyHalt:
-                    result = {"ok": False, "tool": name, "error": "Execution policy halted the request"}
+                    result = {"ok": False, "tool": name, "error": "Execution policy halted the request",
+                              "error_category": "fatal"}
                     terminal = ("The request was stopped by execution policy.",
                                 RunStatus.POLICY_HALT, "low", [])
-                except (TypeError, ValueError) as exc:
-                    result = {"ok": False, "tool": name, "error": scrub(str(exc)),
-                              "error_category": "input"}
-                except Exception:
-                    result = {"ok": False, "tool": name, "error": "Tool execution failed",
-                              "error_category": "fatal"}
+                except Exception as exc:
+                    result = failure(name, exc)
                 had_error = had_error or not result["ok"]
                 log.append({"tool": name, "arguments": arguments, "result": result})
                 context.messages.append({"role": "tool", "tool_name": name,
-                                         "content": untrusted_context(result)})
+                                         "content": untrusted_context(bounded_result(result))})
                 emit("tool_call", step=step, tool=name if name in allowed else "[unavailable]",
                      arguments=sanitized_arguments(arguments, tool=name), status="ok" if result["ok"] else "error",
                      error_category=result.get("error_category"),
@@ -188,6 +228,8 @@ class ReActLoop:
             if calls_used >= context.max_tool_calls:
                 return finish("Tool-call budget exhausted; the request is incomplete.",
                               step, RunStatus.BUDGET_EXCEEDED)
+            if unavailable_tool and context.recover_tools is not None:
+                recover("unavailable_tool", step)
             if stalled:
                 return finish("The same action repeated three times without progress.",
                               step, RunStatus.STUCK)

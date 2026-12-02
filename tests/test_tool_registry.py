@@ -42,7 +42,7 @@ def test_duplicate_registration_preserves_original_handler():
     registry.register(schema(), lambda **args: "original", metadata=metadata)
     with pytest.raises(ValueError, match="Duplicate"):
         registry.register(schema(), lambda **args: "replacement", metadata=metadata)
-    assert registry.execute_tool("echo", {})["data"] == "original"
+    assert registry.execute_tool("echo", {"text": "hello"})["data"] == "original"
 
 
 def test_dispatch_errors_and_recovery():
@@ -55,13 +55,13 @@ def test_dispatch_errors_and_recovery():
 
     registry.register(schema(), handler, metadata=ToolMetadata(source="test"))
     assert registry.execute_tool("missing", {}) == {
-        "ok": False, "tool": "missing", "error": "Unknown tool",
+        "ok": False, "tool": "missing", "error": "Unknown tool", "error_category": "input",
     }
     assert registry.execute_tool("echo", []) == {
-        "ok": False, "tool": "echo", "error": "Tool arguments must be an object",
+        "ok": False, "tool": "echo", "error": "Tool arguments must be an object", "error_category": "input",
     }
     assert registry.execute_tool("echo", {"text": "fail"}) == {
-        "ok": False, "tool": "echo", "error": "Invalid text",
+        "ok": False, "tool": "echo", "error": "Invalid text", "error_category": "input",
     }
     assert not registry.execute_tool("echo", {})["ok"]
     assert registry.execute_tool("echo", {"text": "recovered"})["ok"]
@@ -71,7 +71,7 @@ def test_dispatch_errors_and_recovery():
 def test_group_adapter_preserves_result_without_double_wrapping(ok):
     registry = ToolRegistry()
     expected = ({"ok": True, "tool": "echo", "data": {"value": 3}} if ok else
-                {"ok": False, "tool": "echo", "error": "API unavailable"})
+                {"ok": False, "tool": "echo", "error": "API unavailable", "error_category": "fatal"})
 
     def dispatch(name, arguments):
         assert name == "echo"

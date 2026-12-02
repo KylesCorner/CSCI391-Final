@@ -168,3 +168,98 @@ def test_empty_or_malformed_model_reply_is_stuck(reply):
 def test_invalid_budget_is_rejected(budget):
     with pytest.raises(ValueError):
         context(Model(), max_steps=budget)
+
+
+def test_one_empty_response_recovers_within_step_budget_and_logs_no_content(tmp_path):
+    model = Model({"content": ""}, {"tool_calls": [call(query="recovered")]}, final())
+    trace = Trace(tmp_path)
+    result = ReActLoop().run(context(model, trace=trace))
+    assert result.steps == 3
+    assert result.status == RunStatus.LOW_CONFIDENCE
+    assert len(result.tool_log) == 2
+    events = [json.loads(line) for line in trace.path.read_text().splitlines()]
+    recovery = [event for event in events if event["event"] == "route_recovery"]
+    assert len(recovery) == 1
+    assert recovery[0]["reason"] == "empty_response"
+    calls = [event for event in events if event["event"] == "llm_call"]
+    assert calls[0]["response_type"] == "empty"
+    assert calls[0]["content_chars"] == 0
+    assert "recovered" not in trace.path.read_text()
+
+
+def test_second_empty_response_stops_without_third_call():
+    model = Model({"content": ""}, {"content": ""}, final())
+    result = ReActLoop().run(context(model))
+    assert result.status == RunStatus.STUCK
+    assert result.steps == len(model.requests) == 2
+    assert not result.tool_log
+
+
+def test_empty_and_unavailable_signals_share_one_recovery_allowance():
+    expansions = []
+    model = Model({"tool_calls": [call("unknown")]}, {"content": ""}, final())
+    result = ReActLoop().run(context(model,
+        recover_tools=lambda: expansions.append(True) or [SCHEMA]))
+    assert expansions == [True]
+    assert result.status == RunStatus.STUCK
+    assert result.steps == len(model.requests) == 2
+
+
+def test_empty_response_cannot_add_call_after_last_step():
+    model = Model({"content": ""}, final())
+    result = ReActLoop().run(context(model, max_steps=1))
+    assert result.status == RunStatus.BUDGET_EXCEEDED
+    assert len(model.requests) == 1
+
+
+def test_unavailable_tool_is_not_executed_until_readvertised_and_requested_again():
+    dispatched, recoveries = [], []
+    hidden = {**SCHEMA, "name": "hidden_read"}
+    model = Model({"tool_calls": [call("hidden_read", query="one")]},
+                  {"tool_calls": [call("hidden_read", query="one")]}, final())
+
+    def expand():
+        recoveries.append(True)
+        return [SCHEMA, hidden]
+
+    def execute(name, args):
+        dispatched.append(name)
+        return {"ok": True, "data": {}}
+
+    result = ReActLoop().run(context(model, recover_tools=expand, execute_tool=execute))
+    assert dispatched == ["hidden_read"]
+    assert recoveries == [True]
+    assert not result.tool_log[0]["result"]["ok"]
+    assert "hidden_read" not in {spec["name"] for spec in model.requests[0][1]}
+    assert "hidden_read" in {spec["name"] for spec in model.requests[1][1]}
+
+
+def test_recovery_never_replays_prior_actions():
+    dispatched = []
+    model = Model({"tool_calls": [call(query="one")]}, {"content": ""}, final())
+    result = ReActLoop().run(context(model, execute_tool=lambda name, args:
+        dispatched.append(name) or {"ok": True, "data": {}}))
+    assert dispatched == ["search"]
+    assert result.steps == 3
+
+
+def test_unavailable_tool_at_budget_does_not_expand_or_call_model():
+    expansions = []
+    model = Model({"tool_calls": [call("hidden")]}, final())
+    result = ReActLoop().run(context(model, max_tool_calls=1,
+        recover_tools=lambda: expansions.append(True) or [SCHEMA]))
+    assert result.status == RunStatus.BUDGET_EXCEEDED
+    assert expansions == []
+    assert len(model.requests) == 1
+
+
+def test_failed_expansion_is_bounded_and_does_not_expose_exception(tmp_path):
+    def fail():
+        raise RuntimeError("private provider detail")
+
+    model = Model({"content": ""})
+    trace = Trace(tmp_path)
+    result = ReActLoop().run(context(model, recover_tools=fail, trace=trace))
+    assert result.status == RunStatus.STUCK
+    assert len(model.requests) == 1
+    assert "private provider detail" not in trace.path.read_text()

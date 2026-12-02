@@ -10,6 +10,7 @@ from typing import Any, Literal
 import httpx
 from dotenv import load_dotenv
 from openai import OpenAI
+from tool_result import request_failure
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
@@ -115,19 +116,21 @@ class LLM:
         if tools:
             payload["tools"] = tools
 
-        with httpx.Client(timeout=120.0) as client:
-            response = client.post(
-                f"{self.base_url}/api/chat",
-                json=payload,
-            )
-
-            response.raise_for_status()
+        try:
+            with httpx.Client(timeout=120.0) as client:
+                response = client.post(
+                    f"{self.base_url}/api/chat",
+                    json=payload,
+                )
+                response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise request_failure("Ollama", "generate", exc, timeout_seconds=120.0) from None
+        try:
             data = response.json()
-
-        if "message" not in data:
-            raise RuntimeError(
-                f"Ollama response had no message: {data}"
-            )
+            if not isinstance(data, dict) or not isinstance(data.get("message"), dict):
+                raise ValueError("Invalid assistant response")
+        except ValueError as exc:
+            raise request_failure("Ollama", "generate", exc) from None
 
         return data
 

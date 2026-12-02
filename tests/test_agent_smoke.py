@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src" / "code"))
 
 from agent import EncoreAgent  # noqa: E402
+from music_tools import MusicTools, SPECS  # noqa: E402
+from brainz import tool_definitions as brainz_definitions  # noqa: E402
 
 
 class FakeLocal:
@@ -60,6 +62,144 @@ class FakeCloud:
     def generate(self, prompt, *, system=None):
         self.calls.append((prompt, system))
         return "Cloud synthesis"
+
+
+def call_tool(name, arguments):
+    return {"tool_calls": [{"function": {"name": name, "arguments": arguments}}]}
+
+
+@pytest.mark.parametrize("approval", [None, False, True])
+def test_new_memory_write_requires_explicit_executor_approval(tmp_path, approval):
+    arguments = {"key": "genre", "value": "swing"}
+    local = FakeLocal(call_tool("note_preference", arguments), {"content": "Done."},
+                      route_response='{"domain":"memory"}')
+    brainz = FakeBrainz()
+    music = MusicTools(brainz, memory_path=tmp_path / "memory.sqlite3", user_id="fixture")
+    approvals = []
+
+    def approve(name, args):
+        approvals.append((name, args))
+        return approval
+
+    try:
+        with EncoreAgent(local=local, brainz=brainz, music=music,
+                         approve=approve if approval is not None else None) as agent:
+            result = agent.ask("Remember I like swing", allow_cloud=False)
+            assert not agent.registry.metadata("note_preference").read_only
+        assert result.tool_log[0]["result"]["ok"] is (approval is True)
+        if approval:
+            assert music.db.execute("SELECT value FROM preferences").fetchone()[0] == "swing"
+        else:
+            assert result.tool_log[0]["result"]["error_category"] == "resource"
+            assert not music.memory_path.exists()
+        assert len(approvals) == (0 if approval is None else 1)
+        assert brainz.calls == []
+    finally:
+        music.close()
+
+
+def test_invalid_write_rejected_before_approval():
+    approvals = []
+    local = FakeLocal(call_tool("note_preference", {"key": "genre"}), {"content": "Need a value."},
+                      route_response='{"domain":"memory"}')
+    with EncoreAgent(local=local, brainz=FakeBrainz(), approve=lambda *args: approvals.append(args)) as agent:
+        result = agent.ask("Remember a preference", allow_cloud=False)
+    assert result.tool_log[0]["result"]["error_category"] == "input"
+    assert approvals == []
+
+
+def test_declined_write_does_not_prompt_again_in_same_turn():
+    approvals = []
+    action = call_tool("note_preference", {"key": "genre", "value": "swing"})
+    local = FakeLocal(action, action, {"content": "No changes."}, route_response='{"domain":"memory"}')
+    with EncoreAgent(local=local, brainz=FakeBrainz(), approve=lambda *args: approvals.append(args)) as agent:
+        result = agent.ask("Remember swing", allow_cloud=False)
+    assert len(approvals) == 1
+    assert all(not row["result"]["ok"] for row in result.tool_log)
+
+
+def test_new_feedback_dispatch_and_registry_reuse(monkeypatch):
+    brainz = FakeBrainz()
+    reads = []
+
+    def get(service, path, params):
+        reads.append((service, path, params))
+        return {"feedback": [{"score": 1}]}
+
+    monkeypatch.setattr(brainz, "_get", get, raising=False)
+    local = FakeLocal(call_tool("get_feedback", {"username": "fixture-user"}), {"content": "Found feedback."},
+                      route_response='{"domain":"listening"}')
+    with EncoreAgent(local=local, brainz=brainz) as agent:
+        names = [row["name"] for row in agent.registry.tool_definitions()]
+        assert len(names) == len(set(names))
+        assert set(names) == {row["name"] for row in brainz_definitions()} | {row["name"] for row in SPECS}
+        assert not {"get_recent_listens", "search_recordings", "lookup_artist"}.intersection(names)
+        result = agent.ask("Read feedback", allow_cloud=False)
+    assert result.tool_log[0]["result"]["ok"]
+    assert reads[0][0:2] == ("ListenBrainz", "feedback/user/fixture-user/get-feedback")
+    available = {row["function"]["name"] for row in local.requests[0][1]}
+    assert {"get_feedback", "listenbrainz_recent_listens", "final_answer"} <= available
+    assert "create_playlist" not in available
+
+
+@pytest.mark.parametrize("first", [{"content": ""}, call_tool(
+    "listenbrainz_recent_listens", {"username": "fixture-user", "count": 5})])
+def test_bad_history_route_recovers_to_listening_without_restarting(first, tmp_path):
+    import json
+    from execution import RunStatus
+    from tracing import Trace
+
+    brainz = FakeBrainz()
+    local = FakeLocal(first,
+        call_tool("listenbrainz_recent_listens", {"username": "fixture-user", "count": 5}),
+        {"content": "Found the listening evidence."}, route_response='{"domain":"history"}')
+    with EncoreAgent(local=local, brainz=brainz) as agent:
+        agent.trace = Trace(tmp_path)
+        result = agent.ask("Show my five most recent listens", allow_cloud=False)
+        trace = agent.trace.path.read_text()
+    assert result.steps == 3
+    assert result.status == RunStatus.LOW_CONFIDENCE
+    assert brainz.calls == [("listenbrainz_recent_listens", {"username": "fixture-user", "count": 5})]
+    initial = {tool["function"]["name"] for tool in local.requests[0][1]}
+    expanded = {tool["function"]["name"] for tool in local.requests[1][1]}
+    assert "listenbrainz_recent_listens" not in initial
+    assert "listenbrainz_recent_listens" in expanded
+    assert "consult_openai" not in expanded
+    assert len(local.routing_requests) == 1
+    events = [json.loads(line) for line in trace.splitlines()]
+    assert sum(event["event"] == "route_recovery" for event in events) == 1
+    assert "fixture-user" not in trace
+
+
+def test_route_recovery_does_not_relax_write_approval_or_cloud_policy(tmp_path):
+    brainz = FakeBrainz()
+    music = MusicTools(brainz, memory_path=tmp_path / "memory.sqlite3", user_id="fixture")
+    local = FakeLocal({"content": ""},
+        call_tool("note_preference", {"key": "genre", "value": "swing"}),
+        {"content": "No change was approved."}, route_response='{"domain":"catalog"}')
+    try:
+        with EncoreAgent(local=local, brainz=brainz, music=music) as agent:
+            result = agent.ask("Remember I like swing", allow_cloud=False)
+        assert result.tool_log[0]["result"]["error_category"] == "resource"
+        assert not music.memory_path.exists()
+        assert not any(tool["function"]["name"] == "consult_openai"
+                       for _, tools in local.requests for tool in tools)
+        assert not result.used_openai
+    finally:
+        music.close()
+
+
+def test_recovery_preserves_prior_write_rejection_without_reprompting():
+    approvals = []
+    action = call_tool("note_preference", {"key": "genre", "value": "swing"})
+    local = FakeLocal(action, {"content": ""}, action, {"content": "No change."},
+                      route_response='{"domain":"memory"}')
+    with EncoreAgent(local=local, brainz=FakeBrainz(),
+                     approve=lambda *args: approvals.append(args)) as agent:
+        result = agent.ask("Remember swing", allow_cloud=False)
+    assert len(approvals) == 1
+    assert result.steps == 4
+    assert all(not entry["result"]["ok"] for entry in result.tool_log)
 
 
 @pytest.fixture(autouse=True)

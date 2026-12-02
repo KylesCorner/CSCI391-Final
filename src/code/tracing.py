@@ -60,6 +60,10 @@ def result_summary(tool, result):
     summary = {"ok": result.get("ok")}
     if not result.get("ok"):
         summary["error"] = scrub(str(result.get("error", "Unknown tool error")))
+        summary["error_category"] = result.get("error_category", "fatal")
+        if result.get("error_details"):
+            from tool_result import diagnostic_details
+            summary["error_details"] = scrub(diagnostic_details(result["error_details"]))
         return summary
     data = result.get("data")
     if not isinstance(data, dict):

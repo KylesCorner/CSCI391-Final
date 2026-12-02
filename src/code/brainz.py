@@ -12,7 +12,7 @@ from uuid import UUID
 
 import httpx
 from dotenv import load_dotenv
-from tool_result import ToolFailure, failure
+from tool_result import ToolFailure, failure, request_failure
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
@@ -36,10 +36,24 @@ _TOOL_SPECS = [
 
 def tool_definitions() -> list[dict[str, Any]]:
     """Return JSON-schema-like function definitions for the agent."""
-    return copy.deepcopy([
+    avoid = {
+        "musicbrainz_search_artists": "a resolved artist MBID is already known",
+        "musicbrainz_search_recordings": "the task is recordings by a named performer",
+        "musicbrainz_get_artist_recordings": "popularity-ranked tracks or an exact title match are needed",
+        "musicbrainz_find_recordings": "the user has not supplied both title and artist",
+        "musicbrainz_lookup_artist": "searching an unresolved artist name",
+        "musicbrainz_lookup_recording": "searching without a verified recording MBID",
+        "listenbrainz_recent_listens": "changing history or saving a playlist",
+        "listenbrainz_top_artists": "recording-level listening history is needed",
+        "listenbrainz_recommend_recordings": "resolved recording titles or saved playlists are required",
+        "listenbrainz_sitewide_top_artists": "claiming personalized recommendations",
+    }
+    definitions = [
         {
             "name": name,
-            "description": description,
+            "description": (description + f" Inputs: {', '.join(fields)}. "
+                f"Do not use when {avoid[name]}. Ask for missing input or resolve IDs with a search. "
+                "Read-only, no external changes; safe to repeat."),
             "parameters": {
                 "type": "object",
                 "properties": {key: {"type": kind} for key, kind in fields.items()},
@@ -48,7 +62,14 @@ def tool_definitions() -> list[dict[str, Any]]:
             },
         }
         for name, description, fields, required in _TOOL_SPECS
-    ])
+    ]
+    for definition in definitions:
+        for key, field in definition["parameters"]["properties"].items():
+            if key in {"count", "limit"}:
+                field.update(minimum=1, maximum=25)
+            elif key == "artist_type":
+                field["enum"] = ["top", "similar", "raw"]
+    return copy.deepcopy(definitions)
 
 
 def _count(value: int) -> int:
@@ -144,14 +165,26 @@ class BrainzTools:
         for attempt in range(3):
             if service == "MusicBrainz":
                 self._throttle_musicbrainz()
-            response = client.get(path, params=params)
+            try:
+                response = client.get(path, params=params)
+            except httpx.HTTPError as exc:
+                phase = next((name for kind, name in (
+                    (httpx.ConnectTimeout, "connect"), (httpx.WriteTimeout, "write"),
+                    (httpx.PoolTimeout, "pool")) if isinstance(exc, kind)), "read")
+                raise request_failure(service, "read", exc,
+                    timeout_seconds=client.timeout.as_dict()[phase], attempt=attempt + 1) from None
             if response.status_code in (429, 502, 503, 504) and attempt < 2:
                 time.sleep(2 ** attempt)
                 continue
             if response.is_error:
-                category = "transient" if response.status_code in (429, 500, 502, 503, 504) else "fatal"
-                raise ToolFailure(f"{service} HTTP {response.status_code}", category)
-            return {} if response.status_code == 204 else response.json()
+                try:
+                    response.raise_for_status()
+                except httpx.HTTPStatusError as exc:
+                    raise request_failure(service, "read", exc, attempt=attempt + 1) from None
+            try:
+                return {} if response.status_code == 204 else response.json()
+            except ValueError as exc:
+                raise request_failure(service, "read", exc, attempt=attempt + 1) from None
         raise RuntimeError(f"{service} request failed")
 
     # --- MusicBrainz ---
@@ -388,14 +421,34 @@ class BrainzTools:
 
 
     def musicbrainz_lookup_artist(self, mbid: str) -> dict[str, Any]:
-        artist = self._get("MusicBrainz", f"artist/{_mbid(mbid)}", {"inc": "genres+tags", "fmt": "json"})
+        artist = self._get("MusicBrainz", f"artist/{_mbid(mbid)}", {
+            "inc": "genres+tags+artist-rels+url-rels", "fmt": "json"})
         return {
             "mbid": artist.get("id"), "name": artist.get("name"),
             "type": artist.get("type"), "country": artist.get("country"),
             "disambiguation": artist.get("disambiguation"), "life_span": artist.get("life-span"),
             "genres": [g.get("name") for g in artist.get("genres", [])],
             "tags": [t.get("name") for t in artist.get("tags", [])[:20]],
+            "relations": artist.get("relations", [])[:25],
+            "relations_truncated": len(artist.get("relations", [])) > 25,
         }
+
+    def listenbrainz_post(self, path: str, payload: dict[str, Any], params=None) -> Any:
+        """Shared authenticated write transport, NOT a model-visible tool.
+
+        One attempt only: retrying a timed-out playlist write may duplicate it.
+        """
+        if not os.getenv("LISTENBRAINZ_TOKEN", "").strip():
+            raise ToolFailure("LISTENBRAINZ_TOKEN is not configured", "fatal")
+        try:
+            response = self._lb.post(path, json=payload, params=params, timeout=15.0)
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise request_failure("ListenBrainz", "write", exc, timeout_seconds=15.0) from None
+        try:
+            return response.json() if response.content else {}
+        except ValueError as exc:
+            raise request_failure("ListenBrainz", "write", exc) from None
 
     def musicbrainz_lookup_recording(self, mbid: str) -> dict[str, Any]:
         raw = self._get("MusicBrainz", f"recording/{_mbid(mbid)}", {"inc": "artists+releases", "fmt": "json"})
@@ -449,12 +502,10 @@ class BrainzTools:
         """Dispatch ONLY registered functions, wrapping common tool errors."""
         allowed = {entry[0] for entry in _TOOL_SPECS}
         if name not in allowed:
-            return {"ok": False, "tool": name, "error": "Unknown tool"}
+            return failure(name, ValueError("Unknown tool"))
         if not isinstance(arguments, dict):
-            return {"ok": False, "tool": name, "error": "Tool arguments must be an object"}
+            return failure(name, ValueError("Tool arguments must be an object"))
         try:
             return {"ok": True, "tool": name, "data": getattr(self, name)(**arguments)}
-        except httpx.HTTPError:
-            return failure(name, ToolFailure("Music API network request failed", "transient"))
-        except (ValueError, TypeError, RuntimeError) as exc:
+        except Exception as exc:
             return failure(name, exc)

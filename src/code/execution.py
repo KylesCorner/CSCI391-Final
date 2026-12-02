@@ -46,6 +46,9 @@ class LoopContext:
     max_tool_calls: int = 16
     trace: Any = None
     cacheable_tools: frozenset[str] = frozenset()
+    # Optional composition hook: broaden schemas without restarting the run,
+    # executing actions, discovering servers or relaxing authorization.
+    recover_tools: Callable[[], list[dict[str, Any]]] | None = None
 
     def __post_init__(self):
         for value in (self.max_steps, self.max_tool_calls):
