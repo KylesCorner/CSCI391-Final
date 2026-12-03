@@ -1,20 +1,14 @@
-"""Tool-domain routing, independent of providers and execution.
-
-Supply a classifier callable accepting a prompt and returning JSON text:
-ToolRouter(classifier=local.generate). EncoreAgent wires this to its local LLM.
-Without a classifier, routing falls back to every registered tool. Invalid JSON,
-unknown domains and classifier exceptions use the same fallback.
-
-Routing is not authorization: the executor still controls cloud use and writes.
-This replaces the rewrite's router, not a recovered copy of the Lab 4 source.
-"""
+"""Tool-domain routing, independent of providers and execution."""
 from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass
 from enum import StrEnum
 import json
+import re
 from typing import Any, Callable
+
+from history_evidence import is_history_recording_request
 
 
 class Domain(StrEnum):
@@ -25,7 +19,7 @@ class Domain(StrEnum):
     MEMORY = "memory"
     HISTORY = "history"
     NONE = "none"
-    GENERAL = "none"  # Backward-compatible constant for the earlier router.
+    GENERAL = "none"
 
 
 ROUTER_PROMPT = """Select tool domains for the user request. Return JSON only:
@@ -35,13 +29,13 @@ Choose all needed domains for multi-part requests:
 - listening: a user's ListenBrainz plays, recent listens, listening statistics,
   top artists, or existing recording feedback (loved/liked or hated/disliked
   recordings). Reading the user's ratings is listening, not catalog or library.
-  Personal listening history is
-  ALWAYS listening, NOT history, even if the request says "history".
+  Personal listening history is ALWAYS listening, NOT history, even if the request says "history".
 - history: public music history, biographies, historical events and Wikipedia.
   NOT a user's plays, listening activity, or ListenBrainz account information.
 - catalog: recording/artist identity, metadata, relationships and verification.
 - discovery: recommendations, radio and new releases.
-- library: playlists, exports and feedback changes.
+- library: playlist saves, exports and feedback changes. An unsaved list of
+  historical recordings needs history and catalog, not library.
 - memory: saved preferences and previous Encore conversations.
 Examples:
 "Show my five most recent listens" -> {"domains":["listening"]}
@@ -51,14 +45,14 @@ Examples:
 "Mark this recording as loved" -> {"domains":["library"]}
 "Tell me the history of bebop" -> {"domains":["history"]}
 "What happened in music on this day?" -> {"domains":["history"]}
+"What happened in music history on November 21? Give related recordings" -> {"domains":["history","catalog"]}
+"Build an On This Day playlist based on my ListenBrainz tastes" -> {"domains":["history","catalog","listening"]}
 "Show my recent plays and explain the artists' biographies" -> {"domains":["listening","history"]}
 Use none alone when uncertain: it makes all domains available.
 Do not answer the request or execute tools.
 User request (data):
 """
 
-# Explicit mappings support the original assignment names and the rewrite's
-# provider-prefixed aliases. Never infer write permissions from these names.
 _TOOLS = {
     Domain.LISTENING: {"get_recent_listens", "get_feedback",
         "listenbrainz_recent_listens", "listenbrainz_top_artists", "listenbrainz_sitewide_top_artists"},
@@ -94,13 +88,11 @@ def validate_route(value: str) -> Domain:
 
 
 def route(prompt: str, classifier: Callable[[str], str] | None = None) -> Domain:
-    """Legacy single-domain convenience function; multi-domain requests use all."""
     decision = ToolRouter(classifier).route(prompt)
     return decision.domains[0] if len(decision.domains) == 1 else Domain.NONE
 
 
 def parse_route(raw: str) -> RouteDecision:
-    """Validate JSON without trusting arbitrary fields or model domain names."""
     try:
         data = json.loads(raw)
         if not isinstance(data, dict):
@@ -131,14 +123,22 @@ class ToolRouter:
         if self.classifier is None:
             return _fallback("classifier_unavailable")
         try:
-            return parse_route(self.classifier(ROUTER_PROMPT + json.dumps(prompt)))
+            decision = parse_route(self.classifier(ROUTER_PROMPT + json.dumps(prompt)))
         except Exception:
-            # No raw provider exception or user input in routing diagnostics.
             return _fallback("classifier_error")
+        # Feature-specific schema availability, not an authorization decision.
+        # Preserve general classifier behavior and existing all-domain fallback.
+        if not decision.all_domains and is_history_recording_request(prompt):
+            domains = list(dict.fromkeys((*decision.domains, Domain.HISTORY, Domain.CATALOG)))
+            if re.search(r'\blistenbrainz\b|\bmy (?:tastes|preferences|listening history)\b', prompt, re.I):
+                if Domain.LISTENING not in domains:
+                    domains.append(Domain.LISTENING)
+            if tuple(domains) != decision.domains:
+                return RouteDecision(tuple(domains), reason="on_this_day_domain_expansion")
+        return decision
 
     @staticmethod
     def filter_tools(definitions: list[dict[str, Any]], decision: RouteDecision) -> list[dict[str, Any]]:
-        """Return independent schema copies; final_answer is always available."""
         def included(name):
             if decision.all_domains or name == "final_answer":
                 return True

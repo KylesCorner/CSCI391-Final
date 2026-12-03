@@ -66,7 +66,7 @@
 ## Milestone 3 — User-facing On This Day feature (Part 3 feature, 10 points)
 
 - [ ] Define **three golden user requests and expected outcomes before implementation**. Include at least one cross-provider request.
-- [ ] Use an MCP Wikipedia tool **and** existing MusicBrainz/ListenBrainz tools **within the same agent session**.
+- [x] Use an MCP Wikipedia tool **and** existing MusicBrainz/ListenBrainz tools **within the same agent session**.
 - [ ] Retrieve date-relevant music events/releases; attach Wikipedia source URLs and verify dates rather than trusting keyword matches.
 - [ ] Resolve artists and recording titles to **verified MusicBrainz MBIDs**; detect duplicates and uncertain associations.
 - [ ] Optionally filter or rank tracks using ListenBrainz history/preferences; do not claim personalization without evidence.
