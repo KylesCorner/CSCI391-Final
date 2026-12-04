@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from history_evidence import (HistoryEvidence, _biography_date, _source_text, _valid_mbid,
                               normalize, MIN_HISTORY_ARTIST_LIMIT)
+from history_preferences import HistoryPreferences, TOOL as PREFERENCE_TOOL
 
 
 def _data(entry):
@@ -36,14 +37,18 @@ def _summary_reason(entry, key, title, month, day):
     return 'Date pattern matched'
 
 
-def history_report(month, day, log, *, genre=None):
+def history_report(month, day, log, *, genre=None, personalized=False):
     """Return an explanatory report based on the tool log, with no raw prose."""
-    evidence = HistoryEvidence(month, day, genre=genre)
+    preference_entry = next((entry for entry in log if entry['tool'] == PREFERENCE_TOOL), None)
+    prefs = HistoryPreferences(username=preference_entry.get('arguments', {}).get('username', '') if preference_entry else '') if personalized or preference_entry else None
+    evidence = HistoryEvidence(month, day, genre=genre, preferences=prefs)
     for entry in log:
         evidence.observe(entry['tool'], entry.get('arguments', {}), entry['result'])
     matches = evidence.matched()
     selected = {(normalize(event['artist']), event['date'], event['kind']): record['mbid'] for event, record in matches}
     lines = [f'=== History evidence diagnostics ({month:02d}-{day:02d}) ===']
+    if prefs is not None:
+        lines.append(f'ListenBrainz preferences: {prefs.status}; mapped artists: {len(prefs.counts)}')
     feeds = [entry for entry in log if entry['tool'] == 'wikipedia_music_on_this_day']
     if not feeds:
         lines.append('Discovery: NOT CALLED')
@@ -122,6 +127,9 @@ def history_report(month, day, log, *, genre=None):
         mbid = selected.get((key[0], event['date'], key[2])) if event else None
         if mbid:
             lines.append(f'  PAIR ACCEPTED: {mbid}')
+            if prefs is not None:
+                tier, score, genres, supporters = evidence.preference_match(title)
+                lines.append(f'  Preference match: {"direct MBID" if tier == 2 else "shared genre" if tier == 1 else "none"}; listen-count score={score}; shared genres={", ".join(genres) or "none"}')
         elif event and not evidence.genre_verified(key):
             lines.append('  PAIR REJECTED: requested genre not verified')
         elif event and resolved and credited:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from history_evidence import normalize, _valid_mbid, _requested_count
+from history_preferences import TOOL as PREFERENCE_TOOL, DEFAULT_PLAYLIST_SIZE, GENRE_TOOL
 
 TOOLS = frozenset({'wikipedia_music_on_this_day', 'wikipedia_summary',
                    'musicbrainz_search_artists', 'musicbrainz_get_artist_recordings',
@@ -20,7 +21,7 @@ class HistoryWorkflow:
         self.evidence = evidence
         self.prompt = prompt
         self.trace = trace
-        self.count = _requested_count(prompt) or 1
+        self.count = _requested_count(prompt) or (DEFAULT_PLAYLIST_SIZE if evidence.preferences is not None else 1)
         self.attempted = set()
         self.catalog = {}  # artist MBID -> retrieved recording MBIDs
         self.discovery_attempted = False
@@ -38,25 +39,40 @@ class HistoryWorkflow:
             return (name, '')
         field = {'wikipedia_summary': 'title', 'musicbrainz_search_artists': 'query',
                  'musicbrainz_get_artist_recordings': 'artist_mbid',
-                 'musicbrainz_lookup_recording': 'mbid'}.get(name)
+                 'musicbrainz_lookup_recording': 'mbid', GENRE_TOOL: 'mbid'}.get(name)
         return (name, normalize(args.get(field))) if field else (name, '')
 
     def _candidates(self):
         ev = self.evidence
         return sorted(dict.fromkeys(ev.candidates.values()),
-                      key=lambda title: not ev.genre_hint(title))
+                      key=lambda title: (not ev.genre_hint(title),
+                          -(ev.preferences.hint(title) if ev.preferences else 0),
+                          -(ev.preferences.genre_hint(ev.hints.get(normalize(title), '')) if ev.preferences else 0)))
 
     def _eligible(self, title):
         ev = self.evidence
         return any(k[0] == normalize(title) and ev.genre_verified(k) for k in ev.verified)
 
+    def _ready(self):
+        rows = self.evidence.matched()
+        prefs = self.evidence.preferences
+        if prefs is not None and prefs.status == "available":
+            return sum(self.evidence.preference_match(event["artist"])[0] > 0 for event, _ in rows) >= self.count
+        return len(rows) >= self.count
+
     def _options(self):
         ev = self.evidence
-        if len(ev.matched()) >= self.count:
+        if self._ready():
             return []
+        if ev.preferences is not None and ev.preferences.status == 'pending' and (PREFERENCE_TOOL, '') not in self.attempted:
+            return [(PREFERENCE_TOOL, ev.preferences.arguments())]
         if not self.discovery_attempted:
             return [('wikipedia_music_on_this_day', {'month': ev.month, 'day': ev.day, 'limit': 10})]
         options = []
+        if ev.preferences is not None and ev.candidates:
+            for mbid in ev.preferences.profile_ids():
+                if (GENRE_TOOL, mbid) not in self.attempted:
+                    return [(GENRE_TOOL, {'mbid': mbid})]
         matched = {normalize(e['artist']) for e, _ in ev.matched()}
         for title in self._candidates():
             key = normalize(title)
@@ -71,6 +87,13 @@ class HistoryWorkflow:
                 if ('musicbrainz_search_artists', key) not in self.attempted:
                     options.append(('musicbrainz_search_artists', {'query': title, 'limit': 5}))
                 continue
+            if ev.preferences is not None and ev.preferences.has_genre_profile() and not ev.preferences.score(artist) and (GENRE_TOOL, artist) not in self.attempted:
+                options.append((GENRE_TOOL, {'mbid': artist}))
+                continue
+            # Once fallback capacity is filled, spend remaining calls on
+            # candidates with actual taste evidence, not more generic tracks.
+            if ev.preferences is not None and ev.preferences.status == 'available' and len(ev.matched()) >= self.count and not ev.preference_match(title)[0]:
+                continue
             if ('musicbrainz_get_artist_recordings', artist) not in self.attempted:
                 options.append(('musicbrainz_get_artist_recordings', {'artist_mbid': artist, 'limit': 3}))
                 continue
@@ -82,11 +105,21 @@ class HistoryWorkflow:
         if advancing:
             return advancing
         relevant = [(n, a) for n, a in options if ev.genre_hint(a.get('title', ''))]
-        return relevant or options
+        options = relevant or options
+        if ev.preferences is not None:
+            preferred = [(n, a) for n, a in options if ev.preferences.hint(a.get('title', '')) > 0]
+            if preferred:
+                return preferred
+            genre_hinted = [(n, a) for n, a in options if ev.preferences.genre_hint(ev.hints.get(normalize(a.get("title")), "")) > 0]
+            if genre_hinted:
+                return genre_hinted
+        return options
 
     def _allowed(self, name, args, options):
         if not isinstance(args, dict):
             return False
+        if name == PREFERENCE_TOOL:
+            return any(n == name and args == a for n, a in options)
         if name == 'verify_recordings':
             ids = args.get('recording_mbids')
             return isinstance(ids, list) and 0 < len(ids) <= 3 and all(
@@ -141,11 +174,10 @@ class HistoryWorkflow:
         return {'message': {'content': '', 'tool_calls': [{'function': {'name': name, 'arguments': args}}]}}
 
     def _finish(self, reason):
-        count = len(self.evidence.matched())
-        status = 'answered' if count >= self.count else 'answered_low_confidence'
+        status = 'answered' if self._ready() else 'answered_low_confidence'
         return self._action('final_answer', {'status': status,
                             'answer': 'Render verified historical evidence.',
-                            'confidence': 'medium' if count >= self.count else 'low',
+                            'confidence': 'medium' if self._ready() else 'low',
                             'sources': []}, reason)
 
     def chat(self, model, messages, tools):
@@ -153,11 +185,18 @@ class HistoryWorkflow:
         if not options:
             # No unbounded retries. Completion and exhausted candidates both
             # use the deterministic renderer; no model synthesis necessary.
-            return self._finish('evidence_complete' if len(self.evidence.matched()) >= self.count else 'candidates_exhausted')
+            return self._finish('evidence_complete' if self._ready() else 'candidates_exhausted')
         allowed = {s['name'] for s in tools}
         options = [(n, a) for n, a in options if n in allowed]
         if not options:
             return self._finish('required_tool_unavailable')
+        if options[0][0] == GENRE_TOOL and self.evidence.preferences is not None and options[0][1]['mbid'] in self.evidence.preferences.profile_ids():
+            self.emit('history_preference_genre_read', reason='bounded_top_artist_profile')
+            return {'message': {'content': '', 'tool_calls': [{'function': {'name': GENRE_TOOL, 'arguments': options[0][1]}}]}}
+        if options[0][0] == PREFERENCE_TOOL:
+            # Configured-account read, not an LLM-selected identity or recovery.
+            self.emit('history_preference_read', reason='configured_account')
+            return {'message': {'content': '', 'tool_calls': [{'function': {'name': PREFERENCE_TOOL, 'arguments': options[0][1]}}]}}
         if not self.recovery:
             # Only derived evidence and candidate names, no raw article prose,
             # long recording metadata, prior turns, or accumulated tool schemas.

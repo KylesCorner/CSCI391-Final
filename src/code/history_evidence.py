@@ -10,6 +10,7 @@ import os
 import re
 from uuid import UUID
 from zoneinfo import ZoneInfo
+from history_preferences import HistoryPreferences, requested_personalization, DEFAULT_PLAYLIST_SIZE, TOOL as PREFERENCE_TOOL, COUNT as PREFERENCE_COUNT, GENRE_TOOL, GENRE_PROFILE_LIMIT
 
 _MONTHS = {name.casefold(): i for i, name in enumerate(calendar.month_name) if name}
 _MONTHS.update({name.casefold(): i for i, name in enumerate(calendar.month_abbr) if name})
@@ -186,7 +187,7 @@ def _jazz_biography(text, artist, year, month, day, kind):
 
 
 class HistoryEvidence:
-    def __init__(self, month, day, genre=None):
+    def __init__(self, month, day, genre=None, *, preferences=None):
         self.month, self.day = month, day
         self.candidates = {}
         self.verified = {}
@@ -196,6 +197,7 @@ class HistoryEvidence:
         self.genre = genre
         self.genre_evidence = set()
         self.hints = {}
+        self.preferences = preferences
 
     def genre_hint(self, title):
         return self.genre == 'jazz' and bool(re.search(r'\bjazz\b', self.hints.get(normalize(title), ''), re.I))
@@ -204,6 +206,12 @@ class HistoryEvidence:
         return self.genre is None or key in self.genre_evidence
 
     def observe(self, name, arguments, result):
+        if self.preferences is not None and name in {PREFERENCE_TOOL, GENRE_TOOL}:
+            if name == PREFERENCE_TOOL:
+                self.preferences.observe(arguments, result)
+            else:
+                self.preferences.observe_genres(arguments, result)
+            return result
         if not result.get('ok') or not isinstance(result.get('data'), dict):
             return result
         data = result['data']
@@ -273,10 +281,19 @@ class HistoryEvidence:
                     self.recordings[mbid] = row
         return result
 
+    def preference_match(self, artist):
+        return self.preferences.match(self.artist_ids.get(normalize(artist))) if self.preferences is not None else (0, 0, (), 0)
+
+    def preference_score(self, artist):
+        return self.preference_match(artist)[1]
+
     def matched(self):
         """One verified recording per date-verified artist; deduplicate MBIDs."""
         rows, seen = [], set()
-        for key, event in self.verified.items():
+        events = self.verified.items()
+        if self.preferences is not None:
+            events = sorted(events, key=lambda item: self.preference_match(item[1]['artist'])[:2], reverse=True)
+        for key, event in events:
             if not self.genre_verified(key):
                 continue
             artist = key[0]
@@ -309,7 +326,8 @@ def render_history(result, evidence, prompt):
     if result.status == RunStatus.POLICY_HALT:
         result.sources = []
         return result
-    count = _requested_count(prompt)
+    personalized = requested_personalization(prompt)
+    count = _requested_count(prompt) or (DEFAULT_PLAYLIST_SIZE if personalized else None)
     rows = evidence.matched()
     if count is not None:
         rows = rows[:count]
@@ -328,6 +346,20 @@ def render_history(result, evidence, prompt):
                       f'   MusicBrainz: {mb_url}', f'   Recording MBID: {mbid}', ''])
         if evidence.genre == 'jazz':
             lines.insert(len(lines)-1, '   Genre evidence: jazz association supported by the biography lead.')
+        if personalized:
+            tier, score, genres, supporters = evidence.preference_match(event['artist'])
+            if tier == 2:
+                reason = f'{score} all-time listens in ListenBrainz top artists (direct artist MBID match).'
+            elif tier == 1:
+                reason = f'MusicBrainz genre overlap ({", ".join(genres)}) with {supporters} sampled top artist(s), totaling {score} recorded listens; indirect taste match.'
+            else:
+                reason = 'No established ListenBrainz taste match; unpersonalized fallback.'
+            lines.insert(len(lines)-1, '   Preference evidence: ' + reason)
+            if tier:
+                artist_id = evidence.artist_ids.get(normalize(event['artist']))
+                artist_url = f'https://musicbrainz.org/artist/{artist_id}'
+                lines.insert(len(lines)-1, f'   Artist identity / catalog: {artist_url}')
+                sources.append(artist_url)
         sources.extend([event['source_url'], mb_url])
     if rows:
         lines.append('Related recordings are catalog matches, not claims about their release dates.')
@@ -338,8 +370,17 @@ def render_history(result, evidence, prompt):
         limitations.append('Only jazz-specific genre verification is supported; other or multiple genres cannot be certified.')
     elif evidence.genre == 'jazz':
         lines.append('Jazz relevance is checked using conservative biography-lead patterns, not comprehensive genre classification.')
-    if re.search(r'\blistenbrainz\b|\bmy (?:tastes|preferences|listening history)\b', prompt, re.I):
-        limitations.append('ListenBrainz personalization is not implemented in this version.')
+    if personalized:
+        prefs = evidence.preferences
+        hits = sum(evidence.preference_score(event['artist']) > 0 for event, _ in rows)
+        if prefs is None or prefs.status != 'available' or not hits:
+            limitations.append('Personalization unavailable: ' + (prefs.limitation() if prefs is not None else 'No preference evidence was collected.') + ' Any returned recordings are unpersonalized.')
+        else:
+            direct = sum(evidence.preference_match(event['artist'])[0] == 2 for event, _ in rows)
+            lines.append(f'Personalization: {hits}/{len(rows)} verified pairs have preference evidence ({direct} direct artist matches, {hits-direct} indirect genre matches). Direct matches rank before genre overlap; listen counts break ties.')
+            if hits < len(rows):
+                limitations.append('Partial personalization: remaining tracks have no established preference evidence.')
+        lines.append(f'Taste evidence: top {PREFERENCE_COUNT} all-time ListenBrainz artists; exact MusicBrainz genre labels from up to {GENRE_PROFILE_LIMIT} of those artists. Rankings cover investigated candidates only; genre overlap is a proxy, not proof of individual preference. No playlist was saved.')
     if re.search(r'\b(?:save|export|publish)\b', prompt, re.I):
         limitations.append('No playlist was saved or exported.')
     if failure_text:

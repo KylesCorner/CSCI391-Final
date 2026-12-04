@@ -20,6 +20,7 @@ from tracing import scrub
 from history_evidence import (HistoryEvidence, is_history_recording_request, requested_day,
                               requested_genre)
 from history_workflow import HistoryWorkflow, TOOLS as HISTORY_TOOLS
+from history_preferences import HistoryPreferences, requested_personalization, TOOL as PREFERENCE_TOOL, GENRE_TOOL
 
 SYSTEM_PROMPT = """You are Encore, a precise music discovery and research agent.
 
@@ -64,7 +65,7 @@ EXECUTION:
 
 HISTORY_PROMPT = """ON THIS DAY: read-only, biography dates and related recordings.
 The history controller supplies eligible actions and renders verified pairs.
-Genre-aware verification supports jazz only. No playlist writes or personalization.
+Genre-aware verification supports jazz only. For explicit personalization, use configured-account top-artist evidence. No playlist writes.
 """
 
 CLOUD_PROMPT = """You are Encore's specialist musical reasoning assistant.
@@ -179,7 +180,8 @@ class EncoreAgent:
         history_evidence = None
         if is_history_recording_request(prompt):
             try:
-                history_evidence = HistoryEvidence(*requested_day(prompt), genre=requested_genre(prompt))
+                history_evidence = HistoryEvidence(*requested_day(prompt), genre=requested_genre(prompt),
+                    preferences=HistoryPreferences() if requested_personalization(prompt) else None)
             except ValueError:
                 result = AgentResult(answer="Invalid calendar date. Please supply a valid month and day.",
                                      steps=0, status=RunStatus.LOW_CONFIDENCE, confidence="low")
@@ -190,7 +192,10 @@ class EncoreAgent:
             # Exact feature detection already establishes the needed domains;
             # do not spend a model call on routing this known workflow.
             from router import RouteDecision
-            decision = RouteDecision((Domain.HISTORY, Domain.CATALOG), reason="on_this_day_policy")
+            domains = (Domain.HISTORY, Domain.CATALOG)
+            if history_evidence.preferences is not None:
+                domains += (Domain.LISTENING,)
+            decision = RouteDecision(domains, reason="on_this_day_policy")
         else:
             decision = self.router.route(prompt)
         # Injected routers may not know the new feature; keep their behavior for other turns.
@@ -217,10 +222,11 @@ class EncoreAgent:
             self.trace.emit("turn_result", status=result.status.value, confidence=result.confidence)
             return result
 
+        history_tools = HISTORY_TOOLS | ({PREFERENCE_TOOL, GENRE_TOOL} if history_evidence and history_evidence.preferences is not None else set())
         specs = self.router.filter_tools(self.registry.tool_definitions(), decision)
         if history_evidence:
             # The first slice is deliberately read-only, even on route recovery.
-            specs = [spec for spec in specs if spec["name"] in HISTORY_TOOLS and self.registry.metadata(spec["name"]).read_only]
+            specs = [spec for spec in specs if spec["name"] in history_tools and self.registry.metadata(spec["name"]).read_only]
         elif allow_cloud:
             specs.append(CLOUD_TOOL)
         self.trace.emit("tools_available", tools=[spec["name"] for spec in specs] + ["final_answer"],
@@ -254,7 +260,7 @@ class EncoreAgent:
         def recover_tools():
             available = self.registry.tool_definitions()
             if history_evidence:
-                return [spec for spec in available if spec["name"] in HISTORY_TOOLS and self.registry.metadata(spec["name"]).read_only]
+                return [spec for spec in available if spec["name"] in history_tools and self.registry.metadata(spec["name"]).read_only]
             if allow_cloud:
                 available.append(CLOUD_TOOL)
             return available
@@ -295,6 +301,8 @@ class EncoreAgent:
                     result = {**result, 'effective_arguments': effective}
                     result = history_evidence.observe(name, effective, result)
                     result = workflow.observe(name, effective, result)
+                    if name == PREFERENCE_TOOL:
+                        self.trace.emit("history_preferences", **history_evidence.preferences.summary())
                 else:
                     result = self.registry.execute_tool(name, arguments)
                 self.music.observe(name, result)
@@ -321,6 +329,10 @@ class EncoreAgent:
                 messages[-1] = {"role": "assistant", "content": result.answer}
             else:
                 messages.append({"role": "assistant", "content": result.answer})
+            if history_evidence.preferences is not None:
+                self.trace.emit("history_personalization", **history_evidence.preferences.summary(),
+                                matched_artists=sum(history_evidence.preference_match(event["artist"])[0] > 0 for event, _ in history_evidence.matched()),
+                                direct_matches=sum(history_evidence.preference_match(event["artist"])[0] == 2 for event, _ in history_evidence.matched()))
             self.trace.emit("history_evidence", verified_events=len(history_evidence.verified),
                             matched_recordings=len(history_evidence.matched()),
                             status=result.status.value, month=history_evidence.month, day=history_evidence.day)
@@ -383,7 +395,10 @@ def main() -> None:
             print(f"Status: {result.status.value} | Confidence: {result.confidence}")
             for event in result.tool_log:
                 result_data = event["result"]
-                print(f"  {event['tool']}: {event['arguments']}")
+                shown = dict(event['arguments'])
+                if event['tool'] == PREFERENCE_TOOL and "username" in shown:
+                    shown["username"] = "[configured account]"
+                print(f"  {event['tool']}: {shown}")
                 effective = result_data.get('effective_arguments')
                 if effective is not None and effective != event['arguments']:
                     print(f"    Effective provider arguments: {effective}")
@@ -398,7 +413,7 @@ def main() -> None:
                 from history_diagnostics import history_report
                 try:
                     month, day = requested_day(prompt)
-                    report = history_report(month, day, result.tool_log, genre=requested_genre(prompt))
+                    report = history_report(month, day, result.tool_log, genre=requested_genre(prompt), personalized=requested_personalization(prompt))
                     print("\n" + report, file=sys.stderr if args.json else sys.stdout)
                 except Exception as exc:
                     print(f"History diagnostics unavailable: {type(exc).__name__}", file=sys.stderr)
