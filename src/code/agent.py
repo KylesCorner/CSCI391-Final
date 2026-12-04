@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from typing import Any
 
 from brainz import BrainzTools, tool_definitions
@@ -15,7 +16,8 @@ from execution import AgentResult, ExecutionLoop, LoopContext, RunStatus
 from react_loop import ReActLoop
 from music_tools import MusicTools, SPECS as MUSIC_SPECS, tool_definitions as music_definitions
 from tracing import scrub
-from history_evidence import HistoryEvidence, is_history_recording_request, requested_day
+from history_evidence import (HistoryEvidence, is_history_recording_request, requested_day,
+                              execute_history_artist_search)
 
 SYSTEM_PROMPT = """You are Encore, a precise music discovery and research agent.
 
@@ -65,7 +67,10 @@ HISTORY_PROMPT = """ON THIS DAY — first vertical slice (read-only, biographica
   for the candidate article title, and inspect verified_biographical_events.
   Only a returned verified event qualifies; if missing, research a different candidate.
 - Resolve the artist using musicbrainz_search_artists with the candidate article title.
-  Reject ambiguous identities. Use musicbrainz_get_artist_recordings with the artist MBID.
+  Request limit=5 or greater; the executor enforces a minimum of 5.
+  Inspect history_artist_identity; only unique_within_returned_results qualifies.
+  Reject ambiguous identities, even if a subsequent search returns fewer matches.
+  Use musicbrainz_get_artist_recordings with the resolved artist MBID.
   Then call verify_recordings or musicbrainz_lookup_recording on selected recording MBIDs.
   A lookup must confirm that the resolved artist MBID is in the credits.
 - Seek the number of events requested, respecting the run budgets. If uncertain, return fewer.
@@ -281,7 +286,10 @@ class EncoreAgent:
                         declined_writes.add(signature)
                         return {"ok": False, "tool": name, "error": "Write not approved; do not retry",
                                 "error_category": "resource"}
-                result = self.registry.execute_tool(name, arguments)
+                if history_evidence and name == 'musicbrainz_search_artists':
+                    result = execute_history_artist_search(self.registry.execute_tool, arguments)
+                else:
+                    result = self.registry.execute_tool(name, arguments)
                 if history_evidence:
                     result = history_evidence.observe(name, arguments, result)
                 self.music.observe(name, result)
@@ -344,7 +352,7 @@ def main() -> None:
 
     if args.max_steps < 1 or args.max_tool_calls < 1:
         parser.error("Budgets must be positive")
-    def display(result):
+    def display(result, prompt):
         print(json.dumps(result.final_answer, ensure_ascii=False) if args.json else result.answer)
         if not args.json and not args.debug and result.status != RunStatus.ANSWERED:
             print(f"[{result.status.value}; confidence: {result.confidence}]")
@@ -354,11 +362,22 @@ def main() -> None:
             for event in result.tool_log:
                 result_data = event["result"]
                 print(f"  {event['tool']}: {event['arguments']}")
+                effective = result_data.get('effective_arguments')
+                if effective is not None and effective != event['arguments']:
+                    print(f"    Effective provider arguments: {effective}")
                 if not result_data.get("ok"):
                     print(f"    ERROR: {result_data.get('error')}")
                 elif event["tool"] == "musicbrainz_find_recordings":
                     data = result_data["data"]
                     print(f"    Verified: {data['returned']}/{data['requested']}")
+            if is_history_recording_request(prompt):
+                from history_diagnostics import history_report
+                try:
+                    month, day = requested_day(prompt)
+                    report = history_report(month, day, result.tool_log)
+                    print("\n" + report, file=sys.stderr if args.json else sys.stdout)
+                except Exception as exc:
+                    print(f"History diagnostics unavailable: {type(exc).__name__}", file=sys.stderr)
 
     def approve(name, arguments):
         print(f"Proposed change: {name} {json.dumps(scrub(arguments), ensure_ascii=False)}")
@@ -370,7 +389,8 @@ def main() -> None:
     with EncoreAgent(max_steps=args.max_steps, max_tool_calls=args.max_tool_calls,
                      approve=approve) as agent:
         if args.prompt:
-            display(agent.ask(" ".join(args.prompt), deep=args.deep, allow_cloud=not args.local_only))
+            prompt = " ".join(args.prompt)
+            display(agent.ask(prompt, deep=args.deep, allow_cloud=not args.local_only), prompt)
         while args.interactive:
             try:
                 prompt = input("You (/exit or /clear): ").strip()
@@ -382,7 +402,7 @@ def main() -> None:
                 agent.clear_conversation()
                 continue
             if prompt:
-                display(agent.ask(prompt, deep=args.deep, allow_cloud=not args.local_only))
+                display(agent.ask(prompt, deep=args.deep, allow_cloud=not args.local_only), prompt)
 
 
 if __name__ == "__main__":

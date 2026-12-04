@@ -80,7 +80,38 @@ def _biography_date(text, artist, year, month, day, kind):
         lifespan = rf'{subject}\s*\([^()\n]{{1,80}}[–—-]\s*{pattern}\s*\)'
     else:
         return False
-    return bool(re.search(explicit, text, re.I) or re.search(lifespan, text, re.I))
+    if re.search(explicit, text, re.I) or re.search(lifespan, text, re.I):
+        return True
+    return _middle_name_lifespan(text, artist, pattern, kind)
+
+
+def _middle_name_lifespan(text, artist, pattern, kind):
+    """Recognize an expanded two-part article name in the biography lead.
+
+    Only accept one to three middle names/initials between the exact first
+    and last names, immediately followed by a complete lifespan. The caller
+    already checks the article identity and source URL. Do not use this as
+    general alias resolution or as a search for dates elsewhere in the prose.
+    """
+    parts = artist.replace('_', ' ').split()
+    if len(parts) != 2:
+        return False
+    # Name components, not arbitrary intervening prose. Require conventional
+    # capitalization for added tokens; reject sentence/paragraph boundaries.
+    token = r"[^\W\d_]+(?:[-’'][^\W\d_]+)*\.?"
+    month_name = rf'(?:{_MONTH_PATTERN})'
+    other_date = (rf'(?:{month_name}\.?[ \t]+\d{{1,2}},?[ \t]+\d{{4}}'
+                  rf'|\d{{1,2}}[ \t]+{month_name}\.?[,]?[ \t]+\d{{4}}'
+                  rf'|\d{{4}}-\d{{2}}-\d{{2}})')
+    birth, death = (pattern, other_date) if kind == 'births' else (other_date, pattern)
+    lead = re.compile(
+        rf'\A[ \t]*{re.escape(parts[0])}[ \t]+'
+        rf'(?P<middle>{token}(?:[ \t]+{token}){{0,2}})[ \t]+'
+        rf'{re.escape(parts[1])}[ \t]*\([ \t]*'
+        rf'{birth}[ \t]*[–—-][ \t]*{death}[ \t]*\)'
+        rf'[ \t]+(?:was|is)\b', re.I)
+    match = lead.match(text)
+    return bool(match and all(word[0].isupper() for word in match['middle'].split()))
 
 
 def _valid_mbid(value):
@@ -90,6 +121,21 @@ def _valid_mbid(value):
         return False
 
 
+MIN_HISTORY_ARTIST_LIMIT = 5
+
+
+def execute_history_artist_search(execute, arguments):
+    """Apply a bounded search floor after registry argument validation.
+
+    Preserve model arguments for tracing; record the actual request separately
+    so replay and diagnostics use the provider's effective limit.
+    """
+    effective = dict(arguments)
+    effective['limit'] = max(MIN_HISTORY_ARTIST_LIMIT, effective.get('limit', MIN_HISTORY_ARTIST_LIMIT))
+    result = execute('musicbrainz_search_artists', effective)
+    return {**result, 'effective_arguments': effective}
+
+
 class HistoryEvidence:
     def __init__(self, month, day):
         self.month, self.day = month, day
@@ -97,6 +143,7 @@ class HistoryEvidence:
         self.verified = {}
         self.recordings = {}
         self.artist_ids = {}
+        self.seen_artist_ids = {}
 
     def observe(self, name, arguments, result):
         if not result.get('ok') or not isinstance(result.get('data'), dict):
@@ -131,12 +178,28 @@ class HistoryEvidence:
                     verified.append(row)
             result = {**result, 'data': {**data, 'verified_biographical_events': verified}}
         elif name == 'musicbrainz_search_artists':
-            query = normalize(arguments.get('query'))
-            ids = {a.get('mbid') for a in data.get('artists', []) if normalize(a.get('name')) == query and _valid_mbid(a.get('mbid'))}
-            if len(ids) == 1:
-                self.artist_ids[query] = next(iter(ids))
+            effective = result.get('effective_arguments', arguments)
+            query = normalize(effective.get('query'))
+            limit = effective.get('limit', MIN_HISTORY_ARTIST_LIMIT)
+            ids = {a['mbid'].lower() for a in data.get('artists', [])
+                   if normalize(a.get('name')) == query and _valid_mbid(a.get('mbid'))}
+            seen = self.seen_artist_ids.setdefault(query, set())
+            seen.update(ids)
+            self.artist_ids.pop(query, None)
+            if len(seen) > 1:
+                status = 'ambiguous'
+            elif type(limit) is not int or limit < MIN_HISTORY_ARTIST_LIMIT:
+                status = 'insufficient_search_limit'
+            elif len(ids) != 1:
+                status = 'no_unique_exact_name'
             else:
-                self.artist_ids.pop(query, None)
+                status = 'unique_within_returned_results'
+                self.artist_ids[query] = next(iter(ids))
+            result = {**result, 'data': {**data, 'history_artist_identity': {
+                'status': status, 'effective_limit': limit,
+                'distinct_exact_name_mbids': sorted(seen),
+                'resolved_mbid': self.artist_ids.get(query),
+            }}}
         elif name in {'musicbrainz_lookup_recording', 'verify_recordings'}:
             rows = [data] if name == 'musicbrainz_lookup_recording' else data.get('recordings', [])
             for row in rows:
