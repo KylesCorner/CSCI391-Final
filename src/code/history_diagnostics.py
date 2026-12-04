@@ -36,9 +36,9 @@ def _summary_reason(entry, key, title, month, day):
     return 'Date pattern matched'
 
 
-def history_report(month, day, log):
+def history_report(month, day, log, *, genre=None):
     """Return an explanatory report based on the tool log, with no raw prose."""
-    evidence = HistoryEvidence(month, day)
+    evidence = HistoryEvidence(month, day, genre=genre)
     for entry in log:
         evidence.observe(entry['tool'], entry.get('arguments', {}), entry['result'])
     matches = evidence.matched()
@@ -59,6 +59,9 @@ def history_report(month, day, log):
                 key = (normalize(title), event.get('year'), event.get('type'))
                 if key not in evidence.candidates:
                     lines.append(f"  Excluded feed entry: {title or '(no article title)'} [{event.get('type')}, {event.get('year')}] — not an accepted biographical candidate")
+    for entry in log:
+        if entry.get('result', {}).get('history_recovery'):
+            lines.append(f"  Controller action: {entry['tool']} ({entry['result']['history_recovery']})")
     for key, title in evidence.candidates.items():
         lines.append(f'\nCandidate: {title} [{key[2]}, {key[1]}]')
         summaries = [entry for entry in log if entry['tool'] in {'wikipedia_summary', 'wikipedia_facts'} and (normalize(entry.get('arguments', {}).get('title')) == key[0] or normalize(_data(entry).get('title')) == key[0])]
@@ -67,6 +70,8 @@ def history_report(month, day, log):
         for entry in summaries:
             lines.append(f"  {entry['tool']}: {_summary_reason(entry, key, title, month, day)}")
         lines.append('  Historical date: ' + ('PASS' if key in evidence.verified else 'FAIL — not verified'))
+        if genre:
+            lines.append('  Genre (' + genre + '): ' + ('PASS' if evidence.genre_verified(key) else 'FAIL — not verified'))
         searches = [entry for entry in log if entry['tool'] == 'musicbrainz_search_artists' and normalize(entry.get('arguments', {}).get('query')) == key[0]]
         resolved = evidence.artist_ids.get(key[0])
         if not searches:
@@ -117,6 +122,8 @@ def history_report(month, day, log):
         mbid = selected.get((key[0], event['date'], key[2])) if event else None
         if mbid:
             lines.append(f'  PAIR ACCEPTED: {mbid}')
+        elif event and not evidence.genre_verified(key):
+            lines.append('  PAIR REJECTED: requested genre not verified')
         elif event and resolved and credited:
             lines.append('  PAIR REJECTED: matching recording already allocated to another event')
         else:

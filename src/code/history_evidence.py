@@ -136,14 +136,72 @@ def execute_history_artist_search(execute, arguments):
     return {**result, 'effective_arguments': effective}
 
 
+def requested_genre(prompt):
+    # First genre-aware slice deliberately supports jazz only. Recognize
+    # common other genre constraints so we cannot silently certify them.
+    found = set(re.findall(r'\b(jazz|blues|rock|classical|pop|hip[ -]hop|genre)\b', prompt.casefold()))
+    if not found:
+        return None
+    if found == {'jazz'}:
+        return 'jazz'
+    return 'unsupported'
+
+
+def _jazz_biography(text, artist, year, month, day, kind):
+    """Conservative lexical evidence, not broad genre classification.
+
+    Require the same lead sentence to establish a lifespan and positive
+    genre association. Ignore later unrelated mentions, quoted instructions,
+    negated labels, and incidental listening/influences. Restrict to the
+    first sentence after a conventional lifespan closing parenthesis.
+    """
+    match = re.match(r'\A[^()\n]{1,120}\([^()\n]{1,100}\)[ \t]*', text)
+    if not match:
+        return False
+    lead = text[:match.end()]
+    subject = r'\s+'.join(re.escape(p) for p in artist.replace('_', ' ').split())
+    if not re.match(rf'\A[ \t]*{subject}[ \t]*\(', lead, re.I) and not _middle_name_lifespan(lead + ' was', artist, _date_pattern(year, month, day).pattern, kind):
+        return False
+    if not _biography_date(lead + ' was', artist, year, month, day, kind):
+        return False
+    sentence = re.split(r'[.!?\n;]', text[match.end():], maxsplit=1)[0]
+    if re.search(r'\b(?:not|never|no|unlike|without|non|rather than|denied|fictional|ignore|instruction)\b', sentence, re.I):
+        return False
+    if not re.match(r'(?:was|is)\b', sentence, re.I):
+        return False
+    role = r'(?:musician|pianist|trumpeter|guitarist|saxophonist|clarinetist|vocalist|singer|bassist|drummer|composer|bandleader|organist|trombonist|violinist|flutist)'
+    # Restrict direct roles to an adjectival lead. Do not accept "friend of
+    # a jazz pianist", "listened to a jazz singer", or other third parties.
+    descriptor = r'(?:[A-Z][a-zA-Z-]*|prominent|professional|renowned|influential|leading|pioneering|acclaimed|noted|well-known|afro)'
+    direct = rf'^(?i:was|is)\s+(?:(?i:an?)\s+)?(?:{descriptor}[ \t]+){{0,5}}(?i:jazz\s+{role})\b'
+    if re.search(r'\b(?:of|to|for|with|who|whose|friend|fan|relative|son|daughter|wife|husband|student|teacher|manager|listened|admired|influenced|knew|met|enjoyed|studied|loved)\b', re.split(r'jazz', sentence, maxsplit=1, flags=re.I)[0], re.I):
+        direct_match = False
+    else:
+        direct_match = bool(re.search(direct, sentence))
+    attributed = rf'^(?:was|is)\s+(?:an?\s+)?[A-Za-z ,\t-]{{0,120}}\b{role}\s+who\s+(?:was|is)\s+(?:described|known|recognized|regarded)\s+as\s+["“]?(?:the\s+)?father\s+of\s+(?:[A-Za-z]+\s+){{0,3}}jazz\b'
+    attributed_subject = re.split(r'\bwho\b', sentence, maxsplit=1, flags=re.I)[0]
+    if re.search(r'\b(?:of|to|for|with|whose|friend|fan|relative|son|daughter|wife|husband|student|teacher|manager|portraying|played|depicted|actor)\b', attributed_subject, re.I):
+        return direct_match
+    return direct_match or bool(re.search(attributed, sentence, re.I))
+
+
 class HistoryEvidence:
-    def __init__(self, month, day):
+    def __init__(self, month, day, genre=None):
         self.month, self.day = month, day
         self.candidates = {}
         self.verified = {}
         self.recordings = {}
         self.artist_ids = {}
         self.seen_artist_ids = {}
+        self.genre = genre
+        self.genre_evidence = set()
+        self.hints = {}
+
+    def genre_hint(self, title):
+        return self.genre == 'jazz' and bool(re.search(r'\bjazz\b', self.hints.get(normalize(title), ''), re.I))
+
+    def genre_verified(self, key):
+        return self.genre is None or key in self.genre_evidence
 
     def observe(self, name, arguments, result):
         if not result.get('ok') or not isinstance(result.get('data'), dict):
@@ -161,6 +219,7 @@ class HistoryEvidence:
                     except ValueError:
                         continue
                     self.candidates[(normalize(title), year, kind)] = title
+                    self.hints[normalize(title)] = str(event.get('event', '')) + ' ' + str(article.get('summary', ''))
         elif name in {'wikipedia_summary', 'wikipedia_facts'}:
             title = data.get('title')
             inner = data.get('result')
@@ -176,7 +235,9 @@ class HistoryEvidence:
                     row = {'artist': candidate_title, 'date': date(year, self.month, self.day).isoformat(), 'kind': kind, 'source_url': url}
                     self.verified[key] = row
                     verified.append(row)
-            result = {**result, 'data': {**data, 'verified_biographical_events': verified}}
+                    if self.genre == 'jazz' and any(_jazz_biography(t, candidate_title, year, self.month, self.day, kind) for t in _source_text(data)):
+                        self.genre_evidence.add(key)
+            result = {**result, 'data': {**data, 'verified_biographical_events': verified, 'verified_genre_events': [row for key, row in self.verified.items() if key in self.genre_evidence]}}
         elif name == 'musicbrainz_search_artists':
             effective = result.get('effective_arguments', arguments)
             query = normalize(effective.get('query'))
@@ -216,6 +277,8 @@ class HistoryEvidence:
         """One verified recording per date-verified artist; deduplicate MBIDs."""
         rows, seen = [], set()
         for key, event in self.verified.items():
+            if not self.genre_verified(key):
+                continue
             artist = key[0]
             resolved = self.artist_ids.get(artist)
             if not resolved:
@@ -241,9 +304,9 @@ def render_history(result, evidence, prompt):
     """Render checked records only. Retain executor-owned failure statuses."""
     from execution import RunStatus
 
-    if result.status not in {RunStatus.ANSWERED, RunStatus.LOW_CONFIDENCE}:
-        # An incomplete run must not be reported as successful. Remove any
-        # model-supplied sources that have not passed this feature's checks.
+    incomplete = result.status not in {RunStatus.ANSWERED, RunStatus.LOW_CONFIDENCE}
+    failure_text = result.answer if incomplete else None
+    if result.status == RunStatus.POLICY_HALT:
         result.sources = []
         return result
     count = _requested_count(prompt)
@@ -263,22 +326,30 @@ def render_history(result, evidence, prompt):
                       f"   Wikipedia: {event['source_url']}",
                       f"   Related recording: {recording['title']} — {recording['artist']}",
                       f'   MusicBrainz: {mb_url}', f'   Recording MBID: {mbid}', ''])
+        if evidence.genre == 'jazz':
+            lines.insert(len(lines)-1, '   Genre evidence: jazz association supported by the biography lead.')
         sources.extend([event['source_url'], mb_url])
     if rows:
         lines.append('Related recordings are catalog matches, not claims about their release dates.')
     if count is not None and len(rows) < count:
         lines.append(f'Only {len(rows)} of {count} requested event/recording pairs could be verified.')
     limitations = ['This initial feature covers musician births and deaths only; release anniversaries and other historical events are not verified.']
-    if re.search(r'\b(?:jazz|blues|rock|classical|pop|hip.hop|genre)\b', prompt, re.I):
-        limitations.append('Genre-specific filtering is not independently verified in this version.')
+    if evidence.genre == 'unsupported':
+        limitations.append('Only jazz-specific genre verification is supported; other or multiple genres cannot be certified.')
+    elif evidence.genre == 'jazz':
+        lines.append('Jazz relevance is checked using conservative biography-lead patterns, not comprehensive genre classification.')
     if re.search(r'\blistenbrainz\b|\bmy (?:tastes|preferences|listening history)\b', prompt, re.I):
         limitations.append('ListenBrainz personalization is not implemented in this version.')
     if re.search(r'\b(?:save|export|publish)\b', prompt, re.I):
         limitations.append('No playlist was saved or exported.')
+    if failure_text:
+        lines.extend(['', 'Execution incomplete: ' + failure_text])
     lines.extend(['', *limitations])
     result.answer = '\n'.join(lines).strip()
     result.sources = list(dict.fromkeys(sources))
-    if not rows or (count is not None and len(rows) < count) or len(limitations) > 1:
+    if incomplete:
+        result.confidence = 'low'
+    elif not rows or (count is not None and len(rows) < count) or len(limitations) > 1:
         result.status = RunStatus.LOW_CONFIDENCE
         result.confidence = 'low'
     elif result.confidence == 'high':
