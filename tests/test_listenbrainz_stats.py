@@ -13,11 +13,7 @@ load_dotenv(ROOT / '.env')
 sys.path.insert(0, str(ROOT / 'src' / 'code'))
 from brainz import BrainzTools  # noqa: E402
 
-ARTIST = {
-    "artist_name": "Fixture artist",
-    "artist_mbid": "11111111-1111-4111-8111-111111111111",
-    "listen_count": 12,
-}
+ARTIST = {'artist_name': 'Fixture artist', 'artist_mbid': '11111111-1111-4111-8111-111111111111', 'listen_count': 12}
 
 
 @pytest.mark.parametrize('status,body,available,artists', [
@@ -43,28 +39,30 @@ def test_stats_response_contract(status, body, available, artists):
 
 def mapped_count(artists):
     count = 0
-
     for artist in artists:
-        values = artist.get("artist_mbids") or []
-
+        values = artist.get('artist_mbids') or []
         if isinstance(values, str):
             values = [values]
-
-        values = list(values)
-
-        if artist.get("artist_mbid"):
-            values.append(artist["artist_mbid"])
-
-        for value in values:
+        if not isinstance(values, list):
+            continue
+        ids = [*values]
+        if artist.get('artist_mbid'):
+            ids.append(artist['artist_mbid'])
+        for value in ids:
             try:
                 UUID(str(value))
             except (ValueError, TypeError):
                 continue
-
             count += 1
             break
-
     return count
+
+
+def test_mapped_count_accepts_actual_singular_schema():
+    assert mapped_count([ARTIST, {'artist_mbid': None},
+                         {'artist_mbids': [ARTIST['artist_mbid']]},
+                         {'artist_mbid': 'invalid'}]) == 2
+
 
 @pytest.fixture
 def live_user():
@@ -90,8 +88,8 @@ def test_live_stats_raw_vs_wrapper(live_user, period):
     assert result['available'] == bool(payload)
     assert bool(result['artists']) == bool(artists), 'Raw API and wrapper disagree (or statistics changed between calls)'
     assert mapped_count(result['artists']) == mapped_count(artists), 'Mapped artist counts differ (or statistics changed)'
-    assert artists, f'{period}: no artist statistics returned (HTTP {response.status_code})'
-    assert mapped_count(artists), f'{period}: no usable artist MBIDs'
+    if not artists or not mapped_count(artists):
+        pytest.skip(f'{period}: provider returned no mapped artist statistics (HTTP {response.status_code})')
 
 
 def test_live_recent_listens(live_user):
@@ -104,3 +102,16 @@ def test_live_recent_listens(live_user):
     listens = (recent.json().get('payload') or {}).get('listens', [])
     print(f'Recent listens returned: {len(listens)}')
     assert listens, 'No recent listening records returned'
+
+
+def test_live_preference_range_fallback(live_user):
+    """At least one usable range is required for this account's live golden request."""
+    from history_preferences import HistoryPreferences, TOOL
+    prefs = HistoryPreferences(live_user)
+    with BrainzTools() as brainz:
+        while (args := prefs.arguments()) is not None:
+            prefs.observe(args, brainz.execute_tool(TOOL, args))
+    print('Preference fallback:', prefs.summary())
+    assert prefs.status == 'available', prefs.summary()
+    assert prefs.time_range in ('all_time', 'year', 'month', 'week')
+    assert prefs.counts

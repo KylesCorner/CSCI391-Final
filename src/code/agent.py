@@ -20,6 +20,7 @@ from tracing import scrub
 from history_evidence import (HistoryEvidence, is_history_recording_request, requested_day,
                               requested_genre)
 from history_workflow import HistoryWorkflow, TOOLS as HISTORY_TOOLS
+from history_composites import HistoryComposites, expand_history_log
 from history_preferences import HistoryPreferences, requested_personalization, TOOL as PREFERENCE_TOOL, GENRE_TOOL
 
 SYSTEM_PROMPT = """You are Encore, a precise music discovery and research agent.
@@ -93,7 +94,7 @@ class EncoreAgent:
         max_tool_calls: int = 16, wikipedia: Any | None = None,
         router: ToolRouter | None = None,
         loop: ExecutionLoop | None = None,
-        music: Any | None = None, approve=None,
+        music: Any | None = None, approve=None, history_composites: bool = False,
     ) -> None:
         if any(type(value) is not int or value < 1 for value in (max_steps, max_tool_calls)):
             raise ValueError("Agent budgets must be positive integers")
@@ -123,6 +124,7 @@ class EncoreAgent:
                 source = "MusicBrainz" if spec["name"] == "verify_recordings" else "ListenBrainz+MusicBrainz"
             self.registry.register_group([definition], self.music.execute_tool,
                 metadata=ToolMetadata(source=source, cost="free", read_only=spec["read_only"]))
+        self.history_composites = history_composites
         self.max_steps = max_steps
         self.max_tool_calls = max_tool_calls
         self._owns_brainz = brainz is None
@@ -185,7 +187,7 @@ class EncoreAgent:
             except ValueError:
                 result = AgentResult(answer="Invalid calendar date. Please supply a valid month and day.",
                                      steps=0, status=RunStatus.LOW_CONFIDENCE, confidence="low")
-                self.trace.emit("turn_result", status=result.status.value, confidence=result.confidence)
+                self.trace.emit("turn_result", status=result.status.value, confidence=result.confidence, source_count=len(result.sources))
                 return result
 
         if history_evidence:
@@ -219,7 +221,7 @@ class EncoreAgent:
         if history_evidence and not self._wikipedia_registered:
             result = AgentResult(answer="Wikipedia MCP discovery failed. I cannot verify historical dates in this run.",
                                  steps=0, status=RunStatus.LOW_CONFIDENCE, confidence="low")
-            self.trace.emit("turn_result", status=result.status.value, confidence=result.confidence)
+            self.trace.emit("turn_result", status=result.status.value, confidence=result.confidence, source_count=len(result.sources))
             return result
 
         history_tools = HISTORY_TOOLS | ({PREFERENCE_TOOL, GENRE_TOOL} if history_evidence and history_evidence.preferences is not None else set())
@@ -229,6 +231,9 @@ class EncoreAgent:
             specs = [spec for spec in specs if spec["name"] in history_tools and self.registry.metadata(spec["name"]).read_only]
         elif allow_cloud:
             specs.append(CLOUD_TOOL)
+        if history_evidence and self.history_composites:
+            history_tools = history_tools - {'verify_recordings'}
+            specs = [spec for spec in specs if spec['name'] != 'verify_recordings']
         self.trace.emit("tools_available", tools=[spec["name"] for spec in specs] + ["final_answer"],
                         model=getattr(self.local, "model", "injected"))
         system = SYSTEM_PROMPT
@@ -241,6 +246,17 @@ class EncoreAgent:
             {"role": "user", "content": prompt},
         ]
         workflow = HistoryWorkflow(history_evidence, prompt, self.trace) if history_evidence else None
+        composites = None
+        if workflow and self.history_composites:
+            from tracing import sanitized_arguments, result_summary
+            def trace_read(name, arguments, result, elapsed_ms, child):
+                self.trace.emit('history_primitive_call', tool=name, child=child,
+                                arguments=sanitized_arguments(arguments, tool=name),
+                                status='ok' if result.get('ok') else 'error',
+                                result_summary=result_summary(name, result), elapsed_ms=elapsed_ms)
+            composites = HistoryComposites(workflow, max_steps=self.max_steps,
+                                           max_tool_calls=self.max_tool_calls,
+                                           read_trace=trace_read)
         used_openai = False
         evidence: list[dict[str, Any]] = []
         declined_writes = set()
@@ -255,6 +271,8 @@ class EncoreAgent:
                     self.trace.emit('ollama_metrics', **metrics)
 
         def chat(history, *, tools):
+            if composites:
+                return composites.chat(model_chat, history, tools)
             return workflow.chat(model_chat, history, tools) if workflow else model_chat(history, tools=tools)
 
         def recover_tools():
@@ -265,7 +283,7 @@ class EncoreAgent:
                 available.append(CLOUD_TOOL)
             return available
 
-        def execute(name, arguments):
+        def execute_one(name, arguments, *, expected_artist=None):
             nonlocal used_openai
             if name == "consult_openai":
                 if history_evidence or not allow_cloud or used_openai:
@@ -299,6 +317,8 @@ class EncoreAgent:
                 if workflow:
                     result = self.registry.execute_tool(name, effective)
                     result = {**result, 'effective_arguments': effective}
+                    if expected_artist is not None:
+                        result['history_expected_artist'] = expected_artist
                     result = history_evidence.observe(name, effective, result)
                     result = workflow.observe(name, effective, result)
                     if name == PREFERENCE_TOOL:
@@ -308,6 +328,11 @@ class EncoreAgent:
                 self.music.observe(name, result)
             evidence.append({"tool": name, "result": result})
             return result
+
+        def execute(name, arguments):
+            if composites:
+                return composites.execute(name, arguments, execute_one)
+            return execute_one(name, arguments)
 
         result = self.loop.run(LoopContext(
             messages=messages, tools=specs, chat=chat, execute_tool=execute,
@@ -320,6 +345,14 @@ class EncoreAgent:
             # Render only checked artist/date/recording pairs, not unsupported free-form claims.
             from history_evidence import render_history
             render_history(result, history_evidence, prompt)
+            if composites:
+                if composites.budget_limited:
+                    result.answer += "\n\nExecution note: remaining read/step budget reserved for finalization; further investigation was not attempted."
+                self.trace.emit('history_composite_metrics', agent_steps=result.steps,
+                                logical_tool_calls=len(result.tool_log),
+                                primitive_reads=composites.primitive_calls,
+                                actual_model_calls=composites.model_calls,
+                                reserved_finalization=composites.budget_limited)
             if workflow.recovery:
                 result.answer += "\n\nExecution note: bounded deterministic recovery was used (" + str(workflow.recovery_reason) + ")."
             self.trace.emit("history_workflow", recovery=workflow.recovery, inference_failed=workflow.inference_failed,
@@ -335,7 +368,8 @@ class EncoreAgent:
                                 direct_matches=sum(history_evidence.preference_match(event["artist"])[0] == 2 for event, _ in history_evidence.matched()))
             self.trace.emit("history_evidence", verified_events=len(history_evidence.verified),
                             matched_recordings=len(history_evidence.matched()),
-                            status=result.status.value, month=history_evidence.month, day=history_evidence.day)
+                            status=result.status.value, month=history_evidence.month, day=history_evidence.day,
+                            source_count=len(result.sources), sources=list(result.sources))
         elif deep and not used_openai and result.status in {RunStatus.ANSWERED, RunStatus.LOW_CONFIDENCE}:
             try:
                 result.answer = self._consult_openai(prompt, prompt, result.tool_log)
@@ -353,7 +387,7 @@ class EncoreAgent:
                              {"role": "assistant", "content": result.answer}]
         else:
             self._history = messages[1:]
-        self.trace.emit("turn_result", status=result.status.value, confidence=result.confidence)
+        self.trace.emit("turn_result", status=result.status.value, confidence=result.confidence, source_count=len(result.sources))
         return result
 
     def clear_conversation(self) -> None:
@@ -367,6 +401,7 @@ def main() -> None:
     parser.add_argument("--deep", action="store_true", help="Force cloud synthesis")
     parser.add_argument("--local-only", action="store_true", help="Disable OpenAI")
     parser.add_argument("--debug", action="store_true", help="Print tool calls")
+    parser.add_argument("--history-composites", action="store_true", help="Enable bounded historical composite reads (experimental)")
     parser.add_argument("--max-steps", type=int, default=12, help="ReAct step budget (default: 12)")
     parser.add_argument("--max-tool-calls", type=int, default=16, help="Tool-call budget (default: 16)")
     parser.add_argument("--interactive", action="store_true", help="Keep an in-process conversation")
@@ -393,7 +428,7 @@ def main() -> None:
         if args.debug:
             print(f"\nSteps: {result.steps} | OpenAI used: {result.used_openai}")
             print(f"Status: {result.status.value} | Confidence: {result.confidence}")
-            for event in result.tool_log:
+            for event in expand_history_log(result.tool_log):
                 result_data = event["result"]
                 shown = dict(event['arguments'])
                 if event['tool'] == PREFERENCE_TOOL and "username" in shown:
@@ -401,7 +436,10 @@ def main() -> None:
                 print(f"  {event['tool']}: {shown}")
                 effective = result_data.get('effective_arguments')
                 if effective is not None and effective != event['arguments']:
-                    print(f"    Effective provider arguments: {effective}")
+                    safe_effective = dict(effective)
+                    if event['tool'] == PREFERENCE_TOOL and 'username' in safe_effective:
+                        safe_effective['username'] = '[configured account]'
+                    print(f"    Effective provider arguments: {safe_effective}")
                 if result_data.get('history_recovery'):
                     print(f"    Controller recovery: {result_data['history_recovery']}")
                 if not result_data.get("ok"):
@@ -426,7 +464,7 @@ def main() -> None:
             return False
 
     with EncoreAgent(max_steps=args.max_steps, max_tool_calls=args.max_tool_calls,
-                     approve=approve) as agent:
+                     approve=approve, history_composites=args.history_composites) as agent:
         if args.prompt:
             prompt = " ".join(args.prompt)
             display(agent.ask(prompt, deep=args.deep, allow_cloud=not args.local_only), prompt)

@@ -37,6 +37,8 @@ class HistoryWorkflow:
     def _key(self, name, args):
         if name == 'wikipedia_music_on_this_day':
             return (name, '')
+        if name == PREFERENCE_TOOL:
+            return (name, args.get('time_range'))
         field = {'wikipedia_summary': 'title', 'musicbrainz_search_artists': 'query',
                  'musicbrainz_get_artist_recordings': 'artist_mbid',
                  'musicbrainz_lookup_recording': 'mbid', GENRE_TOOL: 'mbid'}.get(name)
@@ -64,8 +66,10 @@ class HistoryWorkflow:
         ev = self.evidence
         if self._ready():
             return []
-        if ev.preferences is not None and ev.preferences.status == 'pending' and (PREFERENCE_TOOL, '') not in self.attempted:
-            return [(PREFERENCE_TOOL, ev.preferences.arguments())]
+        if ev.preferences is not None:
+            args = ev.preferences.arguments()
+            if args is not None and self._key(PREFERENCE_TOOL, args) not in self.attempted:
+                return [(PREFERENCE_TOOL, args)]
         if not self.discovery_attempted:
             return [('wikipedia_music_on_this_day', {'month': ev.month, 'day': ev.day, 'limit': 10})]
         options = []
@@ -175,10 +179,14 @@ class HistoryWorkflow:
 
     def _finish(self, reason):
         status = 'answered' if self._ready() else 'answered_low_confidence'
-        return self._action('final_answer', {'status': status,
-                            'answer': 'Render verified historical evidence.',
-                            'confidence': 'medium' if self._ready() else 'low',
-                            'sources': []}, reason)
+        # Render before the loop's final trace so its sources and confidence
+        # reflect verified evidence, not a placeholder model draft.
+        from execution import AgentResult, RunStatus
+        from history_evidence import render_history
+        checked = AgentResult(answer='', steps=0, status=RunStatus(status),
+                              confidence='medium' if self._ready() else 'low')
+        render_history(checked, self.evidence, self.prompt)
+        return self._action('final_answer', checked.final_answer, reason)
 
     def chat(self, model, messages, tools):
         options = self._options()
@@ -195,7 +203,7 @@ class HistoryWorkflow:
             return {'message': {'content': '', 'tool_calls': [{'function': {'name': GENRE_TOOL, 'arguments': options[0][1]}}]}}
         if options[0][0] == PREFERENCE_TOOL:
             # Configured-account read, not an LLM-selected identity or recovery.
-            self.emit('history_preference_read', reason='configured_account')
+            self.emit('history_preference_read', reason='configured_account', time_range=options[0][1]['time_range'])
             return {'message': {'content': '', 'tool_calls': [{'function': {'name': PREFERENCE_TOOL, 'arguments': options[0][1]}}]}}
         if not self.recovery:
             # Only derived evidence and candidate names, no raw article prose,

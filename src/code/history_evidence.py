@@ -276,6 +276,9 @@ class HistoryEvidence:
                 if _valid_mbid(mbid) and row.get('title') and row.get('artist'):
                     if name == 'musicbrainz_lookup_recording' and mbid != arguments.get('mbid'):
                         continue
+                    expected_artist = result.get('history_expected_artist')
+                    if expected_artist is not None and expected_artist not in row.get('artist_mbids', []):
+                        continue
                     if name == 'verify_recordings' and mbid not in arguments.get('recording_mbids', []):
                         continue
                     self.recordings[mbid] = row
@@ -349,7 +352,7 @@ def render_history(result, evidence, prompt):
         if personalized:
             tier, score, genres, supporters = evidence.preference_match(event['artist'])
             if tier == 2:
-                reason = f'{score} all-time listens in ListenBrainz top artists (direct artist MBID match).'
+                reason = f'{score} {evidence.preferences.range_label()} listens in ListenBrainz top artists (direct artist MBID match).'
             elif tier == 1:
                 reason = f'MusicBrainz genre overlap ({", ".join(genres)}) with {supporters} sampled top artist(s), totaling {score} recorded listens; indirect taste match.'
             else:
@@ -380,7 +383,12 @@ def render_history(result, evidence, prompt):
             lines.append(f'Personalization: {hits}/{len(rows)} verified pairs have preference evidence ({direct} direct artist matches, {hits-direct} indirect genre matches). Direct matches rank before genre overlap; listen counts break ties.')
             if hits < len(rows):
                 limitations.append('Partial personalization: remaining tracks have no established preference evidence.')
-        lines.append(f'Taste evidence: top {PREFERENCE_COUNT} all-time ListenBrainz artists; exact MusicBrainz genre labels from up to {GENRE_PROFILE_LIMIT} of those artists. Rankings cover investigated candidates only; genre overlap is a proxy, not proof of individual preference. No playlist was saved.')
+        if prefs is not None and prefs.time_range is not None:
+            lines.append(f'Taste evidence: top {PREFERENCE_COUNT} {prefs.range_label()} ListenBrainz artists (range={prefs.time_range}); exact MusicBrainz genre labels from up to {GENRE_PROFILE_LIMIT} of those artists. Rankings cover investigated candidates only; genre overlap is a proxy, not proof of individual preference. No playlist was saved.')
+        else:
+            lines.append('Taste evidence: no usable ListenBrainz preference profile was obtained. No playlist was saved.')
+        if prefs is not None and prefs.attempts:
+            lines.append('Statistics ranges attempted: ' + ', '.join(f"{a['time_range']} ({a['status']})" for a in prefs.attempts) + '.')
     if re.search(r'\b(?:save|export|publish)\b', prompt, re.I):
         limitations.append('No playlist was saved or exported.')
     if failure_text:

@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from history_evidence import (HistoryEvidence, _biography_date, _source_text, _valid_mbid,
                               normalize, MIN_HISTORY_ARTIST_LIMIT)
-from history_preferences import HistoryPreferences, TOOL as PREFERENCE_TOOL
+from history_preferences import HistoryPreferences, TOOL as PREFERENCE_TOOL, STATISTICS_RANGES, TIME_RANGE
+from history_composites import expand_history_log
 
 
 def _data(entry):
@@ -39,16 +40,25 @@ def _summary_reason(entry, key, title, month, day):
 
 def history_report(month, day, log, *, genre=None, personalized=False):
     """Return an explanatory report based on the tool log, with no raw prose."""
+    log = list(expand_history_log(log))
     preference_entry = next((entry for entry in log if entry['tool'] == PREFERENCE_TOOL), None)
-    prefs = HistoryPreferences(username=preference_entry.get('arguments', {}).get('username', '') if preference_entry else '') if personalized or preference_entry else None
+    # Old logs may start with a manually configured monthly request. Replay
+    # that recorded range, rather than pretending it began with all_time.
+    first_args = preference_entry.get('result', {}).get('effective_arguments', preference_entry.get('arguments', {})) if preference_entry else {}
+    initial_range = first_args.get('time_range', TIME_RANGE)
+    if initial_range not in STATISTICS_RANGES:
+        initial_range = TIME_RANGE
+    prefs = HistoryPreferences(username=first_args.get('username', ''), initial_range=initial_range) if personalized or preference_entry else None
     evidence = HistoryEvidence(month, day, genre=genre, preferences=prefs)
     for entry in log:
-        evidence.observe(entry['tool'], entry.get('arguments', {}), entry['result'])
+        evidence.observe(entry['tool'], entry['result'].get('effective_arguments', entry.get('arguments', {})), entry['result'])
     matches = evidence.matched()
     selected = {(normalize(event['artist']), event['date'], event['kind']): record['mbid'] for event, record in matches}
     lines = [f'=== History evidence diagnostics ({month:02d}-{day:02d}) ===']
     if prefs is not None:
-        lines.append(f'ListenBrainz preferences: {prefs.status}; mapped artists: {len(prefs.counts)}')
+        lines.append(f'ListenBrainz preferences: {prefs.status}; mapped artists: {len(prefs.counts)}; selected range: {prefs.time_range or "none"}')
+        for attempt in prefs.attempts:
+            lines.append(f"  Statistics range {attempt['time_range']}: {attempt['status']}")
     feeds = [entry for entry in log if entry['tool'] == 'wikipedia_music_on_this_day']
     if not feeds:
         lines.append('Discovery: NOT CALLED')
@@ -74,9 +84,9 @@ def history_report(month, day, log, *, genre=None, personalized=False):
             lines.append('  MCP: NOT CALLED for this article')
         for entry in summaries:
             lines.append(f"  {entry['tool']}: {_summary_reason(entry, key, title, month, day)}")
-        lines.append('  Historical date: ' + ('PASS' if key in evidence.verified else 'FAIL — not verified'))
+        lines.append('  Historical date: ' + ('PASS' if key in evidence.verified else 'FAIL — not verified' if summaries else 'NOT EVALUATED — biography not retrieved'))
         if genre:
-            lines.append('  Genre (' + genre + '): ' + ('PASS' if evidence.genre_verified(key) else 'FAIL — not verified'))
+            lines.append('  Genre (' + genre + '): ' + ('PASS' if evidence.genre_verified(key) else 'FAIL — not verified' if summaries else 'NOT EVALUATED — biography not retrieved'))
         searches = [entry for entry in log if entry['tool'] == 'musicbrainz_search_artists' and normalize(entry.get('arguments', {}).get('query')) == key[0]]
         resolved = evidence.artist_ids.get(key[0])
         if not searches:
@@ -94,7 +104,7 @@ def history_report(month, day, log, *, genre=None, personalized=False):
             lines.append('  Ambiguity: multiple distinct exact-name MBIDs observed; cannot resolve automatically.')
         elif resolved:
             lines.append('  Scope: unique among returned results, not a proof of global uniqueness.')
-        lines.append(f'  Artist identity: PASS — {resolved}' if resolved else '  Artist identity: FAIL — no unique exact-name MBID retained')
+        lines.append(f'  Artist identity: PASS — {resolved}' if resolved else '  Artist identity: FAIL — no unique exact-name MBID retained' if searches else '  Artist identity: NOT EVALUATED — artist search not called')
         if resolved:
             retrievals = [entry for entry in log if entry['tool'] == 'musicbrainz_get_artist_recordings' and entry.get('arguments', {}).get('artist_mbid') == resolved]
             for entry in retrievals:
@@ -119,8 +129,12 @@ def history_report(month, day, log, *, genre=None, personalized=False):
                     lines.append(f"  Lookup {args.get('mbid')}: {reason}")
             credited = [record for record in evidence.recordings.values() if resolved in record.get('artist_mbids', [])]
             lines.append(f'  Verified lookups with matching artist credit: {len(credited)}')
+            lookup_attempted = any(
+                entry['tool'] == 'musicbrainz_lookup_recording' and (entry.get('arguments', {}).get('mbid') in retrieved_ids or resolved in _data(entry).get('artist_mbids', []))
+                or entry['tool'] == 'verify_recordings' and bool(retrieved_ids.intersection(entry.get('arguments', {}).get('recording_mbids', [])))
+                for entry in log)
             if not credited:
-                lines.append('  Recording association: FAIL — no accepted lookup contains this artist MBID (inspect lookup results, missing fields or credits)')
+                lines.append('  Recording association: FAIL — no accepted lookup contains this artist MBID (inspect lookup results, missing fields or credits)' if lookup_attempted else '  Recording association: NOT EVALUATED — no recording verification attempted')
             else:
                 lines.append('  Recording association: PASS')
         event = evidence.verified.get(key)
@@ -130,6 +144,8 @@ def history_report(month, day, log, *, genre=None, personalized=False):
             if prefs is not None:
                 tier, score, genres, supporters = evidence.preference_match(title)
                 lines.append(f'  Preference match: {"direct MBID" if tier == 2 else "shared genre" if tier == 1 else "none"}; listen-count score={score}; shared genres={", ".join(genres) or "none"}')
+        elif not summaries and not searches:
+            lines.append('  PAIR NOT EVALUATED: candidate not investigated')
         elif event and not evidence.genre_verified(key):
             lines.append('  PAIR REJECTED: requested genre not verified')
         elif event and resolved and credited:
