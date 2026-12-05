@@ -1,0 +1,34 @@
+{
+  "golden": "G1",
+  "config": "A",
+  "repetition": 4,
+  "prompt": "What happened in music history on November 21? Give me two sourced events and related verified recordings.",
+  "expected_month": 11,
+  "expected_day": 21,
+  "target_pairs": 2,
+  "started_at": "2026-12-04T18:47:10.283863-07:00",
+  "command": [
+    "/home/kyle/Collage/Agentic/final_project/CSCI391-Final/.venv/bin/python",
+    "/home/kyle/Collage/Agentic/final_project/CSCI391-Final/src/code/agent.py",
+    "--local-only",
+    "--debug",
+    "--json",
+    "--max-steps",
+    "25",
+    "--max-tool-calls",
+    "35",
+    "--disable",
+    "planning",
+    "What happened in music history on November 21? Give me two sourced events and related verified recordings."
+  ],
+  "max_steps": 25,
+  "max_tool_calls": 35,
+  "timeout_s": 300,
+  "fixed_date_variant": false,
+  "state": "finished",
+  "returncode": 0,
+  "wall_seconds": 20.544716,
+  "trace_candidates": [
+    "f08e7cef4d5741c4b98b32d9cebcfb4f.jsonl"
+  ]
+}

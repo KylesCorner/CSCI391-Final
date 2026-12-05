@@ -1,0 +1,89 @@
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.659, 'num_ctx': 8192, 'prompt_eval_count': 301, 'eval_count': 38, 'total_duration_ms': 548.431, 'load_duration_ms': 2.522, 'prompt_eval_duration_ms': 243.029, 'eval_duration_ms': 258.04, 'generation_tokens_per_s': 147.26}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.333, 'num_ctx': 8192, 'prompt_eval_count': 312, 'eval_count': 26, 'total_duration_ms': 218.337, 'load_duration_ms': 2.37, 'prompt_eval_duration_ms': 23.784, 'eval_duration_ms': 177.306, 'generation_tokens_per_s': 146.64}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.267, 'num_ctx': 8192, 'prompt_eval_count': 289, 'eval_count': 25, 'total_duration_ms': 230.421, 'load_duration_ms': 0.622, 'prompt_eval_duration_ms': 19.829, 'eval_duration_ms': 206.053, 'generation_tokens_per_s': 121.33}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.358, 'num_ctx': 8192, 'prompt_eval_count': 321, 'eval_count': 34, 'total_duration_ms': 309.739, 'load_duration_ms': 0.557, 'prompt_eval_duration_ms': 27.269, 'eval_duration_ms': 273.844, 'generation_tokens_per_s': 124.16}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.519, 'num_ctx': 8192, 'prompt_eval_count': 408, 'eval_count': 63, 'total_duration_ms': 494.76, 'load_duration_ms': 2.447, 'prompt_eval_duration_ms': 29.652, 'eval_duration_ms': 454.566, 'generation_tokens_per_s': 138.59}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.448, 'num_ctx': 8192, 'prompt_eval_count': 562, 'eval_count': 54, 'total_duration_ms': 429.69, 'load_duration_ms': 0.686, 'prompt_eval_duration_ms': 34.182, 'eval_duration_ms': 374.177, 'generation_tokens_per_s': 144.32}
+
+=== History evidence diagnostics (01-23) ===
+Discovery: 1/23, 10 feed entries
+  Excluded feed entry: Rock and Roll Hall of Fame [events, 1986] — not an accepted biographical candidate
+
+Candidate: Charles Osgood [deaths, 2024]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Genre (jazz): NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: Melanie (singer) [deaths, 2024]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Genre (jazz): NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: Song Yoo-jung [deaths, 2021]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Genre (jazz): NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: Oliver Mtukudzi [deaths, 2019]
+  wikipedia_summary: Birth/death date pattern did not match; inspect the actual biography text
+  Historical date: FAIL — not verified
+  Genre (jazz): FAIL — not verified
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR REJECTED: required evidence missing
+
+Candidate: Hugh Masekela [deaths, 2018]
+  wikipedia_summary: Date pattern matched
+  Historical date: PASS
+  Genre (jazz): PASS
+  Artist search: 1 distinct exact-name MBID(s) returned (limit=5)
+  Scope: unique among returned results, not a proof of global uniqueness.
+  Artist identity: PASS — 83a2e0fb-3d9b-46ff-b383-3dde54c15297
+  Catalog retrieval: 3 recordings
+  Lookup 1dad3a8a-b1c8-41bf-970b-9bb1688eb828: accepted lookup and artist credit
+  Verified lookups with matching artist credit: 1
+  Recording association: PASS
+  PAIR ACCEPTED: 1dad3a8a-b1c8-41bf-970b-9bb1688eb828
+
+Candidate: Elmira Nazirova [deaths, 2014]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Genre (jazz): NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: Nell Carter [deaths, 2003]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Genre (jazz): NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: XXXTentacion [births, 1998]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Genre (jazz): NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: Allen Collins [deaths, 1990]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Genre (jazz): NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Matched pairs: 1; verified dates: 1; biographical candidates: 9

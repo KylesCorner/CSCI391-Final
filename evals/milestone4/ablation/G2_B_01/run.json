@@ -1,0 +1,36 @@
+{
+  "golden": "G2",
+  "config": "B",
+  "repetition": 1,
+  "prompt": "Find music-history events on January 23 involving jazz musicians and connect one to a MusicBrainz recording.",
+  "expected_month": 1,
+  "expected_day": 23,
+  "target_pairs": 1,
+  "started_at": "2026-12-04T18:34:31.939051-07:00",
+  "command": [
+    "/home/kyle/Collage/Agentic/final_project/CSCI391-Final/.venv/bin/python",
+    "/home/kyle/Collage/Agentic/final_project/CSCI391-Final/src/code/agent.py",
+    "--local-only",
+    "--debug",
+    "--json",
+    "--max-steps",
+    "25",
+    "--max-tool-calls",
+    "35",
+    "--history-composites",
+    "--planning",
+    "--disable",
+    "planning",
+    "Find music-history events on January 23 involving jazz musicians and connect one to a MusicBrainz recording."
+  ],
+  "max_steps": 25,
+  "max_tool_calls": 35,
+  "timeout_s": 300,
+  "fixed_date_variant": false,
+  "state": "finished",
+  "returncode": 0,
+  "wall_seconds": 14.016856,
+  "trace_candidates": [
+    "169c982875004c4db90bc173d31e55ae.jsonl"
+  ]
+}

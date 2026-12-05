@@ -1,0 +1,4 @@
+golden,config,runs,successes,success_rate,verified_pairs_n,verified_pairs_mean,verified_pairs_sd,steps_n,steps_mean,steps_sd,primitive_reads_n,primitive_reads_mean,primitive_reads_sd,execution_llm_calls_n,execution_llm_calls_mean,execution_llm_calls_sd,planner_llm_calls_n,planner_llm_calls_mean,planner_llm_calls_sd,total_llm_calls_n,total_llm_calls_mean,total_llm_calls_sd,prompt_tokens_n,prompt_tokens_mean,prompt_tokens_sd,completion_tokens_n,completion_tokens_mean,completion_tokens_sd,wall_seconds_n,wall_seconds_mean,wall_seconds_sd,inference_seconds_n,inference_seconds_mean,inference_seconds_sd,revisions_n,revisions_mean,revisions_sd
+G2,A,1,1,1.0,1,1,,1,7,,1,6,,1,6,,1,0,,1,6,,1,2198,,1,242,,1,19.2364,,1,2.815,,1,0,
+G2,B,1,1,1.0,1,1,,1,6,,1,6,,1,5,,1,0,,1,5,,1,1631,,1,186,,1,15.7775,,1,2.028,,1,0,
+G2,C,1,1,1.0,1,1,,1,6,,1,6,,1,5,,1,1,,1,6,,1,3948,,1,335,,1,19.6409,,1,3.46,,1,0,

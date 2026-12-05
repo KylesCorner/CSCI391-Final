@@ -1,0 +1,11 @@
+{"status": "answered", "answer": "On This Day — January 23\n\n1. Hugh Masekela died on 2018-01-23.\n   Wikipedia: https://en.wikipedia.org/wiki/Hugh_Masekela\n   Related recording: Conchita — Hugh Masekela\n   MusicBrainz: https://musicbrainz.org/recording/1dad3a8a-b1c8-41bf-970b-9bb1688eb828\n   Recording MBID: 1dad3a8a-b1c8-41bf-970b-9bb1688eb828\n   Genre evidence: jazz association supported by the biography lead.\n\nRelated recordings are catalog matches, not claims about their release dates.\nJazz relevance is checked using conservative biography-lead patterns, not comprehensive genre classification.\n\nThis initial feature covers musician births and deaths only; release anniversaries and other historical events are not verified.", "confidence": "medium", "sources": ["https://en.wikipedia.org/wiki/Hugh_Masekela", "https://musicbrainz.org/recording/1dad3a8a-b1c8-41bf-970b-9bb1688eb828"]}
+
+Steps: 7 | OpenAI used: False
+Status: answered | Confidence: medium
+  wikipedia_music_on_this_day: {'limit': 10, 'month': 1, 'day': 23}
+  wikipedia_summary: {'title': 'Oliver Mtukudzi'}
+  wikipedia_summary: {'title': 'Hugh Masekela'}
+  musicbrainz_search_artists: {'query': 'Hugh Masekela', 'limit': 5}
+  musicbrainz_get_artist_recordings: {'artist_mbid': '83a2e0fb-3d9b-46ff-b383-3dde54c15297', 'limit': 3}
+  musicbrainz_lookup_recording: {'mbid': '1dad3a8a-b1c8-41bf-970b-9bb1688eb828'}
+  final_answer: {'status': 'answered', 'answer': 'On This Day — January 23\n\n1. Hugh Masekela died on 2018-01-23.\n   Wikipedia: https://en.wikipedia.org/wiki/Hugh_Masekela\n   Related recording: Conchita — Hugh Masekela\n   MusicBrainz: https://musicbrainz.org/recording/1dad3a8a-b1c8-41bf-970b-9bb1688eb828\n   Recording MBID: 1dad3a8a-b1c8-41bf-970b-9bb1688eb828\n   Genre evidence: jazz association supported by the biography lead.\n\nRelated recordings are catalog matches, not claims about their release dates.\nJazz relevance is checked using conservative biography-lead patterns, not comprehensive genre classification.\n\nThis initial feature covers musician births and deaths only; release anniversaries and other historical events are not verified.', 'confidence': 'medium', 'sources': ['https://en.wikipedia.org/wiki/Hugh_Masekela', 'https://musicbrainz.org/recording/1dad3a8a-b1c8-41bf-970b-9bb1688eb828']}

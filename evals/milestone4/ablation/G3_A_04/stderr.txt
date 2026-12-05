@@ -1,0 +1,105 @@
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.508, 'num_ctx': 8192, 'prompt_eval_count': 313, 'eval_count': 38, 'total_duration_ms': 477.762, 'load_duration_ms': 3.193, 'prompt_eval_duration_ms': 159.72, 'eval_duration_ms': 289.961, 'generation_tokens_per_s': 131.05}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.382, 'num_ctx': 8192, 'prompt_eval_count': 362, 'eval_count': 24, 'total_duration_ms': 291.324, 'load_duration_ms': 2.275, 'prompt_eval_duration_ms': 34.336, 'eval_duration_ms': 241.977, 'generation_tokens_per_s': 99.18}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.429, 'num_ctx': 8192, 'prompt_eval_count': 332, 'eval_count': 33, 'total_duration_ms': 330.224, 'load_duration_ms': 0.597, 'prompt_eval_duration_ms': 27.655, 'eval_duration_ms': 294.401, 'generation_tokens_per_s': 112.09}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.6, 'num_ctx': 8192, 'prompt_eval_count': 340, 'eval_count': 54, 'total_duration_ms': 501.907, 'load_duration_ms': 2.078, 'prompt_eval_duration_ms': 24.619, 'eval_duration_ms': 468.123, 'generation_tokens_per_s': 115.35}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.503, 'num_ctx': 8192, 'prompt_eval_count': 420, 'eval_count': 63, 'total_duration_ms': 476.178, 'load_duration_ms': 0.504, 'prompt_eval_duration_ms': 29.026, 'eval_duration_ms': 430.975, 'generation_tokens_per_s': 146.18}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.994, 'num_ctx': 8192, 'prompt_eval_count': 575, 'eval_count': 123, 'total_duration_ms': 917.086, 'load_duration_ms': 2.661, 'prompt_eval_duration_ms': 36.989, 'eval_duration_ms': 860.743, 'generation_tokens_per_s': 142.9}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.395, 'num_ctx': 8192, 'prompt_eval_count': 341, 'eval_count': 24, 'total_duration_ms': 290.522, 'load_duration_ms': 0.659, 'prompt_eval_duration_ms': 26.804, 'eval_duration_ms': 244.612, 'generation_tokens_per_s': 98.11}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.31, 'num_ctx': 8192, 'prompt_eval_count': 320, 'eval_count': 23, 'total_duration_ms': 289.138, 'load_duration_ms': 0.589, 'prompt_eval_duration_ms': 22.307, 'eval_duration_ms': 262.441, 'generation_tokens_per_s': 87.64}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.36, 'num_ctx': 8192, 'prompt_eval_count': 331, 'eval_count': 32, 'total_duration_ms': 334.959, 'load_duration_ms': 3.526, 'prompt_eval_duration_ms': 23.247, 'eval_duration_ms': 301.792, 'generation_tokens_per_s': 106.03}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.518, 'num_ctx': 8192, 'prompt_eval_count': 345, 'eval_count': 59, 'total_duration_ms': 437.772, 'load_duration_ms': 2.535, 'prompt_eval_duration_ms': 20.06, 'eval_duration_ms': 403.418, 'generation_tokens_per_s': 146.25}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.526, 'num_ctx': 8192, 'prompt_eval_count': 425, 'eval_count': 68, 'total_duration_ms': 502.435, 'load_duration_ms': 0.512, 'prompt_eval_duration_ms': 22.735, 'eval_duration_ms': 462.098, 'generation_tokens_per_s': 147.15}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.981, 'num_ctx': 8192, 'prompt_eval_count': 575, 'eval_count': 123, 'total_duration_ms': 899.688, 'load_duration_ms': 1.072, 'prompt_eval_duration_ms': 31.226, 'eval_duration_ms': 849.252, 'generation_tokens_per_s': 144.83}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.394, 'num_ctx': 8192, 'prompt_eval_count': 300, 'eval_count': 24, 'total_duration_ms': 310.395, 'load_duration_ms': 0.607, 'prompt_eval_duration_ms': 22.933, 'eval_duration_ms': 268.953, 'generation_tokens_per_s': 89.23}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.426, 'num_ctx': 8192, 'prompt_eval_count': 332, 'eval_count': 33, 'total_duration_ms': 300.901, 'load_duration_ms': 1.172, 'prompt_eval_duration_ms': 23.672, 'eval_duration_ms': 262.796, 'generation_tokens_per_s': 125.57}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.48, 'num_ctx': 8192, 'prompt_eval_count': 340, 'eval_count': 54, 'total_duration_ms': 459.923, 'load_duration_ms': 1.739, 'prompt_eval_duration_ms': 24.364, 'eval_duration_ms': 421.404, 'generation_tokens_per_s': 128.14}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.505, 'num_ctx': 8192, 'prompt_eval_count': 420, 'eval_count': 63, 'total_duration_ms': 467.541, 'load_duration_ms': 2.584, 'prompt_eval_duration_ms': 21.999, 'eval_duration_ms': 429.763, 'generation_tokens_per_s': 146.59}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.948, 'num_ctx': 8192, 'prompt_eval_count': 579, 'eval_count': 127, 'total_duration_ms': 929.668, 'prompt_eval_duration_ms': 31.651, 'eval_duration_ms': 880.073, 'generation_tokens_per_s': 144.31}
+
+=== History evidence diagnostics (12-04) ===
+ListenBrainz preferences: available; mapped artists: 20; selected range: month
+  Statistics range all_time: empty_history
+  Statistics range year: empty_history
+  Statistics range month: available
+Discovery: 12/4, 10 feed entries
+  Excluded feed entry: Canto degli italiani [selected, 2017] — not an accepted biographical candidate
+
+Candidate: Bob McGrath [deaths, 2022]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: Hubert Sumlin [deaths, 2011]
+  wikipedia_summary: Date pattern matched
+  Historical date: PASS
+  Artist search: 1 distinct exact-name MBID(s) returned (limit=5)
+  Scope: unique among returned results, not a proof of global uniqueness.
+  Artist identity: PASS — 5bfa36d8-b208-400d-bfa1-8463c93c24ff
+  Catalog retrieval: 3 recordings
+  Verified lookups with matching artist credit: 3
+  Recording association: PASS
+  PAIR ACCEPTED: ab00a203-c6f3-405c-beea-df7f70213b97
+  Preference match: shared genre; listen-count score=23; shared genres=blues
+
+Candidate: Liam Clancy [deaths, 2009]
+  wikipedia_summary: Date pattern matched
+  Historical date: PASS
+  Artist search: 1 distinct exact-name MBID(s) returned (limit=5)
+  Scope: unique among returned results, not a proof of global uniqueness.
+  Artist identity: PASS — a8b67e28-baf1-4159-ba2e-c203f2d2ae83
+  Catalog retrieval: 3 recordings
+  Verified lookups with matching artist credit: 3
+  Recording association: PASS
+  PAIR ACCEPTED: 742f5599-c57d-454a-a231-ffa4f6fa42c8
+  Preference match: shared genre; listen-count score=66; shared genres=folk
+
+Candidate: Kim Do-ah [births, 2003]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: María Dueñas (violinist) [births, 2002]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: Kim Do-yeon (singer) [births, 1999]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: Kang Mi-na [births, 1999]
+  wikipedia_summary: Birth/death date pattern did not match; inspect the actual biography text
+  Historical date: FAIL — not verified
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR REJECTED: required evidence missing
+
+Candidate: Frank Zappa [deaths, 1993]
+  wikipedia_summary: Date pattern matched
+  Historical date: PASS
+  Artist search: 1 distinct exact-name MBID(s) returned (limit=5)
+  Scope: unique among returned results, not a proof of global uniqueness.
+  Artist identity: PASS — e20747e7-55a4-452e-8766-7b985585082d
+  Catalog retrieval: 3 recordings
+  Verified lookups with matching artist credit: 3
+  Recording association: PASS
+  PAIR ACCEPTED: 0de2391e-9289-4d5a-895f-c0fde17fc126
+  Preference match: shared genre; listen-count score=43; shared genres=blues rock, rock
+
+Candidate: Jin (singer) [births, 1992]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Matched pairs: 3; verified dates: 3; biographical candidates: 9

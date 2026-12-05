@@ -1,0 +1,93 @@
+Ollama inference: {'status': 'ok', 'elapsed_s': 1.543, 'num_ctx': 8192, 'prompt_eval_count': 1424, 'eval_count': 159, 'total_duration_ms': 1480.555, 'load_duration_ms': 1.732, 'prompt_eval_duration_ms': 271.38, 'eval_duration_ms': 1132.08, 'generation_tokens_per_s': 140.45}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.404, 'num_ctx': 8192, 'prompt_eval_count': 487, 'eval_count': 39, 'total_duration_ms': 342.684, 'load_duration_ms': 2.258, 'prompt_eval_duration_ms': 41.023, 'eval_duration_ms': 270.194, 'generation_tokens_per_s': 144.34}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.325, 'num_ctx': 8192, 'prompt_eval_count': 672, 'eval_count': 22, 'total_duration_ms': 235.621, 'load_duration_ms': 4.801, 'prompt_eval_duration_ms': 62.041, 'eval_duration_ms': 152.376, 'generation_tokens_per_s': 144.38}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.383, 'num_ctx': 8192, 'prompt_eval_count': 504, 'eval_count': 31, 'total_duration_ms': 362.5, 'load_duration_ms': 3.321, 'prompt_eval_duration_ms': 43.789, 'eval_duration_ms': 298.432, 'generation_tokens_per_s': 103.88}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.584, 'num_ctx': 8192, 'prompt_eval_count': 598, 'eval_count': 67, 'total_duration_ms': 557.296, 'load_duration_ms': 2.302, 'prompt_eval_duration_ms': 46.953, 'eval_duration_ms': 492.479, 'generation_tokens_per_s': 136.05}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.234, 'num_ctx': 8192, 'prompt_eval_count': 653, 'eval_count': 23, 'total_duration_ms': 216.558, 'load_duration_ms': 2.716, 'prompt_eval_duration_ms': 34.615, 'eval_duration_ms': 159.533, 'generation_tokens_per_s': 144.17}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.39, 'num_ctx': 8192, 'prompt_eval_count': 505, 'eval_count': 32, 'total_duration_ms': 371.359, 'load_duration_ms': 2.656, 'prompt_eval_duration_ms': 23.148, 'eval_duration_ms': 327.654, 'generation_tokens_per_s': 97.66}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.584, 'num_ctx': 8192, 'prompt_eval_count': 591, 'eval_count': 60, 'total_duration_ms': 458.651, 'load_duration_ms': 2.7, 'prompt_eval_duration_ms': 21.995, 'eval_duration_ms': 417.28, 'generation_tokens_per_s': 143.79}
+
+=== History evidence diagnostics (11-21) ===
+Discovery: 11/21, 10 feed entries
+
+Candidate: David Cassidy [deaths, 2017]
+  wikipedia_summary: Date pattern matched
+  Historical date: PASS
+  Artist search: 1 distinct exact-name MBID(s) returned (limit=5)
+  Scope: unique among returned results, not a proof of global uniqueness.
+  Artist identity: PASS — 37095068-147b-4c68-8d79-ea25a92b590a
+  Catalog retrieval: 3 recordings
+  Lookup 2f7c8b1d-ed01-48ee-afcc-d7e1d5fe4307: accepted lookup and artist credit
+  Verified lookups with matching artist credit: 1
+  Recording association: PASS
+  PAIR ACCEPTED: 2f7c8b1d-ed01-48ee-afcc-d7e1d5fe4307
+
+Candidate: Joseph Silverstein [deaths, 2015]
+  wikipedia_summary: Date pattern matched
+  Historical date: PASS
+  Artist search: 1 distinct exact-name MBID(s) returned (limit=5)
+  Scope: unique among returned results, not a proof of global uniqueness.
+  Artist identity: PASS — 0fffcbe5-9dcb-4cab-a779-0c09557019ce
+  Catalog retrieval: 3 recordings
+  Lookup 5addfaf6-bc31-4f7e-a387-5a289b59a036: accepted lookup and artist credit
+  Verified lookups with matching artist credit: 1
+  Recording association: PASS
+  PAIR ACCEPTED: 5addfaf6-bc31-4f7e-a387-5a289b59a036
+
+Candidate: Bernard Parmegiani [deaths, 2013]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: Austin Peralta [deaths, 2012]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: Liz (South Korean singer) [births, 2004]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: Hadda Brooks [deaths, 2002]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: Bernard Rose (musician) [deaths, 1996]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: Peter Grant (music manager) [deaths, 1995]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: Ricky Williams (musician) [deaths, 1992]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Candidate: Colleen Ballinger [births, 1986]
+  MCP: NOT CALLED for this article
+  Historical date: NOT EVALUATED — biography not retrieved
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR NOT EVALUATED: candidate not investigated
+
+Matched pairs: 2; verified dates: 2; biographical candidates: 10

@@ -85,13 +85,13 @@
 
 **Recommended: Plan-and-Execute (2A), conditional on your failures.**
 
-- [ ] Log a separate `plan` event containing a **numbered Markdown plan** with `[ ]`, `[x]`, and `[!]` markers.
-- [ ] Make every step name the likely tool, rough input, and **measurable completion criterion** (not vague sub-goals).
-- [ ] Parse plan state in Python; enforce per-step budgets and update/reinject the plan every iteration.
-- [ ] Handle unmet dependencies, missing results, and failed tool calls through plan revision.
-- [ ] After **three attempts** without completion, mark `[!]` and revise or escalate rather than looping forever.
-- [ ] Capture a trace where the plan **revises after failure**, addressing the motivating baseline trace.
-- [ ] Support `--disable planning` for a controlled ablation against baseline ReAct.
+- [x] Log a separate `plan` event containing a **numbered Markdown plan** with `[ ]`, `[x]`, and `[!]` markers.
+- [x] Make every step name the likely tool, rough input, and **measurable completion criterion** (not vague sub-goals).
+- [x] Parse plan state in Python; enforce per-step budgets and update/reinject the plan every iteration.
+- [x] Handle unmet dependencies, missing results, and failed tool calls through plan revision.
+- [x] After **three attempts** without completion, mark `[!]` and revise or escalate rather than looping forever.
+- [x] Capture a trace where the plan **revises after failure**, addressing the motivating baseline trace.
+- [x] Support `--disable planning` for a controlled ablation against baseline ReAct.
 
 **Done when:** A complex music-history request completes the verified steps, and a trace shows a meaningful revision after a failure.
 

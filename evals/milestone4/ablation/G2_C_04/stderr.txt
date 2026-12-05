@@ -1,0 +1,90 @@
+Ollama inference: {'status': 'ok', 'elapsed_s': 1.495, 'num_ctx': 8192, 'prompt_eval_count': 1424, 'eval_count': 150, 'total_duration_ms': 1382.538, 'load_duration_ms': 2.738, 'prompt_eval_duration_ms': 237.826, 'eval_duration_ms': 1067.576, 'generation_tokens_per_s': 140.51}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.405, 'num_ctx': 8192, 'prompt_eval_count': 479, 'eval_count': 38, 'total_duration_ms': 334.335, 'load_duration_ms': 2.048, 'prompt_eval_duration_ms': 41.559, 'eval_duration_ms': 260.896, 'generation_tokens_per_s': 145.65}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.26, 'num_ctx': 8192, 'prompt_eval_count': 492, 'eval_count': 26, 'total_duration_ms': 244.321, 'load_duration_ms': 3.03, 'prompt_eval_duration_ms': 44.299, 'eval_duration_ms': 180.394, 'generation_tokens_per_s': 144.13}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.301, 'num_ctx': 8192, 'prompt_eval_count': 469, 'eval_count': 25, 'total_duration_ms': 280.707, 'load_duration_ms': 0.729, 'prompt_eval_duration_ms': 20.476, 'eval_duration_ms': 254.31, 'generation_tokens_per_s': 98.31}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.352, 'num_ctx': 8192, 'prompt_eval_count': 501, 'eval_count': 34, 'total_duration_ms': 330.956, 'load_duration_ms': 0.589, 'prompt_eval_duration_ms': 44.544, 'eval_duration_ms': 270.238, 'generation_tokens_per_s': 125.82}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.389, 'num_ctx': 8192, 'prompt_eval_count': 596, 'eval_count': 24, 'total_duration_ms': 315.723, 'load_duration_ms': 4.093, 'prompt_eval_duration_ms': 31.688, 'eval_duration_ms': 263.7, 'generation_tokens_per_s': 91.01}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.266, 'num_ctx': 8192, 'prompt_eval_count': 575, 'eval_count': 26, 'total_duration_ms': 244.305, 'load_duration_ms': 0.579, 'prompt_eval_duration_ms': 30.249, 'eval_duration_ms': 208.895, 'generation_tokens_per_s': 124.46}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.29, 'num_ctx': 8192, 'prompt_eval_count': 494, 'eval_count': 25, 'total_duration_ms': 266.853, 'load_duration_ms': 1.774, 'prompt_eval_duration_ms': 43.474, 'eval_duration_ms': 208.525, 'generation_tokens_per_s': 119.89}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.323, 'num_ctx': 8192, 'prompt_eval_count': 495, 'eval_count': 26, 'total_duration_ms': 277.398, 'load_duration_ms': 0.795, 'prompt_eval_duration_ms': 19.829, 'eval_duration_ms': 252.336, 'generation_tokens_per_s': 103.04}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.291, 'num_ctx': 8192, 'prompt_eval_count': 492, 'eval_count': 23, 'total_duration_ms': 255.821, 'load_duration_ms': 0.507, 'prompt_eval_duration_ms': 19.78, 'eval_duration_ms': 230.633, 'generation_tokens_per_s': 99.73}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.299, 'num_ctx': 8192, 'prompt_eval_count': 493, 'eval_count': 24, 'total_duration_ms': 250.309, 'load_duration_ms': 0.507, 'prompt_eval_duration_ms': 44.046, 'eval_duration_ms': 192.542, 'generation_tokens_per_s': 124.65}
+Ollama inference: {'status': 'ok', 'elapsed_s': 0.31, 'num_ctx': 8192, 'prompt_eval_count': 491, 'eval_count': 22, 'total_duration_ms': 278.28, 'load_duration_ms': 2.729, 'prompt_eval_duration_ms': 19.361, 'eval_duration_ms': 252.942, 'generation_tokens_per_s': 86.98}
+
+=== History evidence diagnostics (01-23) ===
+Discovery: 1/23, 10 feed entries
+  Excluded feed entry: Rock and Roll Hall of Fame [events, 1986] — not an accepted biographical candidate
+
+Candidate: Charles Osgood [deaths, 2024]
+  wikipedia_summary: Birth/death date pattern did not match; inspect the actual biography text
+  Historical date: FAIL — not verified
+  Genre (jazz): FAIL — not verified
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR REJECTED: required evidence missing
+
+Candidate: Melanie (singer) [deaths, 2024]
+  wikipedia_summary: Birth/death date pattern did not match; inspect the actual biography text
+  Historical date: FAIL — not verified
+  Genre (jazz): FAIL — not verified
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR REJECTED: required evidence missing
+
+Candidate: Song Yoo-jung [deaths, 2021]
+  wikipedia_summary: Date pattern matched
+  Historical date: PASS
+  Genre (jazz): FAIL — not verified
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR REJECTED: requested genre not verified
+
+Candidate: Oliver Mtukudzi [deaths, 2019]
+  wikipedia_summary: Birth/death date pattern did not match; inspect the actual biography text
+  Historical date: FAIL — not verified
+  Genre (jazz): FAIL — not verified
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR REJECTED: required evidence missing
+
+Candidate: Hugh Masekela [deaths, 2018]
+  wikipedia_summary: Date pattern matched
+  Historical date: PASS
+  Genre (jazz): PASS
+  Artist search: FAILED — transient
+  Artist identity: FAIL — no unique exact-name MBID retained
+  PAIR REJECTED: required evidence missing
+
+Candidate: Elmira Nazirova [deaths, 2014]
+  wikipedia_summary: Birth/death date pattern did not match; inspect the actual biography text
+  Historical date: FAIL — not verified
+  Genre (jazz): FAIL — not verified
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR REJECTED: required evidence missing
+
+Candidate: Nell Carter [deaths, 2003]
+  wikipedia_summary: Date pattern matched
+  Historical date: PASS
+  Genre (jazz): FAIL — not verified
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR REJECTED: requested genre not verified
+
+Candidate: XXXTentacion [births, 1998]
+  wikipedia_summary: Birth/death date pattern did not match; inspect the actual biography text
+  Historical date: FAIL — not verified
+  Genre (jazz): FAIL — not verified
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR REJECTED: required evidence missing
+
+Candidate: Allen Collins [deaths, 1990]
+  wikipedia_summary: Birth/death date pattern did not match; inspect the actual biography text
+  Historical date: FAIL — not verified
+  Genre (jazz): FAIL — not verified
+  Artist search: NOT CALLED with exact candidate title
+  Artist identity: NOT EVALUATED — artist search not called
+  PAIR REJECTED: required evidence missing
+
+Matched pairs: 0; verified dates: 3; biographical candidates: 9
