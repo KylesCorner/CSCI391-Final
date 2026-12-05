@@ -65,14 +65,14 @@
 
 ## Milestone 3 — User-facing On This Day feature (Part 3 feature, 10 points)
 
-- [ ] Define **three golden user requests and expected outcomes before implementation**. Include at least one cross-provider request.
+- [x] Define **three golden user requests and expected outcomes before implementation**. Include at least one cross-provider request.
 - [x] Use an MCP Wikipedia tool **and** existing MusicBrainz/ListenBrainz tools **within the same agent session**.
-- [ ] Retrieve date-relevant music events/releases; attach Wikipedia source URLs and verify dates rather than trusting keyword matches.
-- [ ] Resolve artists and recording titles to **verified MusicBrainz MBIDs**; detect duplicates and uncertain associations.
-- [ ] Optionally filter or rank tracks using ListenBrainz history/preferences; do not claim personalization without evidence.
-- [ ] Return a user-facing history explanation and playlist/recording list, and say when no defensible match exists.
-- [ ] Handle three golden requests, wrong dates, missing records, disconnected MCP, and a **prompt-injection fixture** where malicious text is treated as data.
-- [ ] Demonstrate the feature cannot be reproduced using only the midterm's original tool set.
+- [x] Retrieve date-relevant music events/releases; attach Wikipedia source URLs and verify dates rather than trusting keyword matches.
+- [x] Resolve artists and recording titles to **verified MusicBrainz MBIDs**; detect duplicates and uncertain associations.
+- [x] Optionally filter or rank tracks using ListenBrainz history/preferences; do not claim personalization without evidence.
+- [x] Return a user-facing history explanation and playlist/recording list, and say when no defensible match exists.
+- [x] Handle three golden requests, wrong dates, missing records, disconnected MCP, and a **prompt-injection fixture** where malicious text is treated as data.
+- [x] Demonstrate the feature cannot be reproduced using only the midterm's original tool set.
 
 **Suggested golden requests (refine into checkable fixtures):**
 1. “What happened in music history on November 21? Give me two sourced events and related verified recordings.”
