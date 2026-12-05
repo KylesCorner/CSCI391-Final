@@ -95,6 +95,7 @@ class EncoreAgent:
         router: ToolRouter | None = None,
         loop: ExecutionLoop | None = None,
         music: Any | None = None, approve=None, history_composites: bool = False,
+        planning: bool = False,
     ) -> None:
         if any(type(value) is not int or value < 1 for value in (max_steps, max_tool_calls)):
             raise ValueError("Agent budgets must be positive integers")
@@ -125,6 +126,9 @@ class EncoreAgent:
             self.registry.register_group([definition], self.music.execute_tool,
                 metadata=ToolMetadata(source=source, cost="free", read_only=spec["read_only"]))
         self.history_composites = history_composites
+        self.planning = planning
+        if planning and not history_composites:
+            raise ValueError("Phase 4.3 planning requires history_composites=True")
         self.max_steps = max_steps
         self.max_tool_calls = max_tool_calls
         self._owns_brainz = brainz is None
@@ -246,6 +250,25 @@ class EncoreAgent:
             {"role": "user", "content": prompt},
         ]
         workflow = HistoryWorkflow(history_evidence, prompt, self.trace) if history_evidence else None
+        if workflow and self.planning:
+            from planner import Planner, PlannerError
+            from plan_executor import contract, validate_contract, planned_workflow
+            personalized = history_evidence.preferences is not None
+            self.trace.emit("plan_config", enabled=True, scope="on_this_day_composites",
+                            max_generation_attempts=2)
+            try:
+                state = Planner(self.local, trace=self.trace).create(
+                    prompt, [*specs, {"name": "final_answer", "description": "Return verified evidence or a limitation"}],
+                    guidance=contract(personalized, history_evidence.month, history_evidence.day, workflow.count),
+                    validate=lambda state: validate_contract(state, personalized))
+            except PlannerError:
+                result = AgentResult(answer="Planning could not produce a supported plan. No historical investigation was executed.",
+                                     steps=0, status=RunStatus.LOW_CONFIDENCE, confidence="low")
+                self.trace.emit("turn_result", status=result.status.value, confidence=result.confidence, source_count=0)
+                return result
+            workflow = planned_workflow(HistoryWorkflow, history_evidence, prompt, self.trace, state)
+        elif workflow:
+            self.trace.emit("plan_config", enabled=False)
         composites = None
         if workflow and self.history_composites:
             from tracing import sanitized_arguments, result_summary
@@ -345,6 +368,10 @@ class EncoreAgent:
             # Render only checked artist/date/recording pairs, not unsupported free-form claims.
             from history_evidence import render_history
             render_history(result, history_evidence, prompt)
+            if self.planning:
+                workflow.plan.finish(result)
+                if not workflow.plan.state.complete:
+                    result.answer += "\n\nPlanning note: the plan did not complete; " + str(workflow.plan.stop_reason or "execution ended") + "."
             if composites:
                 if composites.budget_limited:
                     result.answer += "\n\nExecution note: remaining read/step budget reserved for finalization; further investigation was not attempted."
@@ -402,6 +429,8 @@ def main() -> None:
     parser.add_argument("--local-only", action="store_true", help="Disable OpenAI")
     parser.add_argument("--debug", action="store_true", help="Print tool calls")
     parser.add_argument("--history-composites", action="store_true", help="Enable bounded historical composite reads (experimental)")
+    parser.add_argument("--planning", action="store_true", help="Enable experimental On This Day Plan-and-Execute")
+    parser.add_argument("--disable", action="append", choices=["planning"], default=[], help="Disable an experimental pattern")
     parser.add_argument("--max-steps", type=int, default=12, help="ReAct step budget (default: 12)")
     parser.add_argument("--max-tool-calls", type=int, default=16, help="Tool-call budget (default: 16)")
     parser.add_argument("--interactive", action="store_true", help="Keep an in-process conversation")
@@ -419,6 +448,9 @@ def main() -> None:
     if not args.prompt and not args.interactive:
         parser.error("Provide a prompt or use --interactive")
 
+    planning = args.planning and "planning" not in args.disable
+    if planning and not args.history_composites:
+        parser.error("--planning requires --history-composites in phase 4.3")
     if args.max_steps < 1 or args.max_tool_calls < 1:
         parser.error("Budgets must be positive")
     def display(result, prompt):
@@ -464,7 +496,7 @@ def main() -> None:
             return False
 
     with EncoreAgent(max_steps=args.max_steps, max_tool_calls=args.max_tool_calls,
-                     approve=approve, history_composites=args.history_composites) as agent:
+                     approve=approve, history_composites=args.history_composites, planning=planning) as agent:
         if args.prompt:
             prompt = " ".join(args.prompt)
             display(agent.ask(prompt, deep=args.deep, allow_cloud=not args.local_only), prompt)

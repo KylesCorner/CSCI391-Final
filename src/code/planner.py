@@ -185,7 +185,8 @@ class Planner:
         if self.trace is not None:
             self.trace.emit(event, **fields)
 
-    def create(self, request: str, definitions: Iterable[dict[str, Any]]) -> PlanState:
+    def create(self, request: str, definitions: Iterable[dict[str, Any]], *,
+               guidance: str = "", validate=None) -> PlanState:
         """Generate a validated plan; retry malformed output, not provider failures.
 
         Never execute tools, use cloud inference, or silently manufacture a
@@ -208,13 +209,15 @@ class Planner:
             if attempt > 1:
                 prompt += "\nPrevious response failed validation. Return a fresh plan. " + _REPAIR[rejection]
             try:
-                raw = self.local.generate(prompt, system=SYSTEM)
+                raw = self.local.generate(prompt, system=SYSTEM + ("\nExecution contract (takes precedence):\n" + guidance if guidance else ""))
             except Exception:
                 self._emit("plan_attempt", attempt=attempt, revision=0,
                            status="error", reason="generation_failed")
                 raise PlannerError("Initial plan generation failed") from None
             try:
                 state = _validate(raw, names, self.max_steps)
+                if validate is not None:
+                    validate(state)
             except PlanError as exc:
                 rejection = exc.reason if isinstance(exc, _PlanQualityError) else "invalid_plan"
                 # Do not echo raw malformed model text or exception details.
