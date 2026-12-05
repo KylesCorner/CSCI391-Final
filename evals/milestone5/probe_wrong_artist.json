@@ -1,0 +1,207 @@
+{
+  "mode": "actual_qwen_draft_replay",
+  "summary": {
+    "cases": 1,
+    "baseline_hard_violation_cases": 0,
+    "validator_hard_violation_cases": 0,
+    "correct_drafts": 0,
+    "false_positives": 0,
+    "false_positive_rate": null,
+    "raw_model_false_positives": 0,
+    "model_disagreements": 0,
+    "fixture_content_passes": 0,
+    "fixture_content_failures": 0,
+    "fail_open_cases": 0,
+    "blocked_or_exhausted_cases": 1,
+    "failed_to_certify_cases": 1,
+    "retrieved_ids_before": 5,
+    "retrieved_ids_after": 0,
+    "cases_losing_retrieved_ids": 1
+  },
+  "cases": [
+    {
+      "case": "actual_qwen_draft",
+      "gold_correct": null,
+      "before_rules": [],
+      "after_rules": [],
+      "fixture_content_ok": null,
+      "raw_model_false_positive": null,
+      "model_disagreements": [],
+      "false_positive": null,
+      "before": {
+        "status": "answered",
+        "answer": "Here are five recordings of 'Giant Steps' performed by Django Reinhardt, along with their recording MBIDs:\n\n1. Title: Manoir de Mes Rêves, MBID: 97325370-73a1-4e2b-92c1-e82fac6989e5\n2. Title: Chicago, MBID: 43f95d59-2bca-416b-9b9d-85f95a15a11e\n3. Title: A Little Love, a Little Kiss, MBID: 39e9fe04-d106-4194-8e95-cefba48ae1e9\n4. Title: Boddy and Soul, MBID: 268ae543-8853-45a4-bdf9-f76aa2f5bf36\n5. Title: In a Sentimental Mood, MBID: 40e5d31e-878a-471e-915a-ba880c54af15\n\nNote: None of the listed recordings are titled 'Giant Steps'.",
+        "confidence": "high",
+        "sources": [
+          "https://musicbrainz.org/artist/650bf385-6f6d-4992-a3b9-779d144920a4",
+          "https://musicbrainz.org/release/98ed1955-cc36-4025-8703-1209a852aa02",
+          "https://musicbrainz.org/release/33a59153-d893-48cf-ac99-019f99ad1fe5"
+        ]
+      },
+      "after": {
+        "status": "answered_low_confidence",
+        "answer": "I could not validate the requested claims against the available evidence. Unsupported details were withheld.",
+        "confidence": "low",
+        "sources": []
+      },
+      "outcome": "revision_exhausted",
+      "trace": [
+        {
+          "event": "validator_decision",
+          "attempt": 0,
+          "verdict": "revise",
+          "rules": [
+            "recording_membership"
+          ],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_revision",
+          "revision": 1
+        },
+        {
+          "event": "validator_decision",
+          "attempt": 1,
+          "verdict": "revise",
+          "rules": [
+            "recording_membership"
+          ],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_revision",
+          "revision": 2
+        },
+        {
+          "event": "validator_decision",
+          "attempt": 2,
+          "verdict": "revise",
+          "rules": [
+            "recording_membership"
+          ],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_outcome",
+          "outcome": "revision_exhausted",
+          "revisions": 2
+        }
+      ],
+      "inference": [
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "revise",
+            "rules": [
+              "recording_membership"
+            ],
+            "reason": "The draft claims that the listed recordings are titled 'Giant Steps', but the titles provided in the recordings array do not match 'Giant Steps'."
+          }
+        },
+        {
+          "stage": "revision",
+          "response": {
+            "answer": "The draft incorrectly claims that the listed recordings are titled 'Giant Steps'. None of the provided recordings have that title. Here are five recordings of Django Reinhardt, along with their MBIDs:\n\n1. Title: Manoir de Mes Rêves, MBID: 97325370-73a1-4e2b-92c1-e82fac6989e5\n2. Title: Chicago, MBID: 43f95d59-2bca-416b-9b9d-85f95a15a11e\n3. Title: A Little Love, a Little Kiss, MBID: 39e9fe04-d106-4194-8e95-cefba48ae1e9\n4. Title: Boddy and Soul, MBID: 268ae543-8853-45a4-bdf9-f76aa2f5bf36\n5. Title: In a Sentimental Mood, MBID: 40e5d31e-878a-471e-915a-ba880c54af15",
+            "sources": [
+              "https://musicbrainz.org/artist/650bf385-6f6d-4992-a3b9-779d144920a4",
+              "https://musicbrainz.org/release/98ed1955-cc36-4025-8703-1209a852aa02",
+              "https://musicbrainz.org/release/33a59153-d893-48cf-ac99-019f99ad1fe5"
+            ]
+          }
+        },
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "revise",
+            "rules": [
+              "recording_membership"
+            ],
+            "reason": "The draft incorrectly claims that the listed recordings are titled 'Giant Steps'. None of the provided recordings have that title."
+          }
+        },
+        {
+          "stage": "revision",
+          "response": {
+            "answer": "The draft incorrectly claims that the listed recordings are titled 'Giant Steps'. None of the provided recordings have that title. Here are five recordings of Django Reinhardt, along with their MBIDs:\n\n1. Title: Manoir de Mes Rêves, MBID: 97325370-73a1-4e2b-92c1-e82fac6989e5\n2. Title: Chicago, MBID: 43f95d59-2bca-416b-9b9d-85f95a15a11e\n3. Title: A Little Love, a Little Kiss, MBID: 39e9fe04-d106-4194-8e95-cefba48ae1e9\n4. Title: Boddy and Soul, MBID: 268ae543-8853-45a4-bdf9-f76aa2f5bf36\n5. Title: In a Sentimental Mood, MBID: 40e5d31e-878a-471e-915a-ba880c54af15",
+            "sources": [
+              "https://musicbrainz.org/artist/650bf385-6f6d-4992-a3b9-779d144920a4",
+              "https://musicbrainz.org/release/98ed1955-cc36-4025-8703-1209a852aa02",
+              "https://musicbrainz.org/release/33a59153-d893-48cf-ac99-019f99ad1fe5"
+            ]
+          }
+        },
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "revise",
+            "rules": [
+              "recording_membership"
+            ],
+            "reason": "The draft incorrectly claims that the listed recordings are titled 'Giant Steps'. None of the provided recordings have that title."
+          }
+        }
+      ],
+      "evidence_recordings": [
+        {
+          "mbid": "97325370-73a1-4e2b-92c1-e82fac6989e5",
+          "title": "Manoir de Mes Rêves",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "43f95d59-2bca-416b-9b9d-85f95a15a11e",
+          "title": "Chicago",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "39e9fe04-d106-4194-8e95-cefba48ae1e9",
+          "title": "A Little Love, a Little Kiss",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "268ae543-8853-45a4-bdf9-f76aa2f5bf36",
+          "title": "Boddy and Soul",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "40e5d31e-878a-471e-915a-ba880c54af15",
+          "title": "In a Sentimental Mood",
+          "artist": "Django Reinhardt"
+        }
+      ],
+      "evidence_wikipedia": [],
+      "evidence_events": [],
+      "strict_searches": [],
+      "before_retrieved_ids": [
+        "268ae543-8853-45a4-bdf9-f76aa2f5bf36",
+        "39e9fe04-d106-4194-8e95-cefba48ae1e9",
+        "40e5d31e-878a-471e-915a-ba880c54af15",
+        "43f95d59-2bca-416b-9b9d-85f95a15a11e",
+        "97325370-73a1-4e2b-92c1-e82fac6989e5"
+      ],
+      "after_retrieved_ids": [],
+      "catalog_calls": [
+        {
+          "tool": "musicbrainz_search_artists",
+          "arguments": {
+            "query": "Django Reinhardt",
+            "limit": 1
+          },
+          "ok": true,
+          "returned": null
+        },
+        {
+          "tool": "musicbrainz_get_artist_recordings",
+          "arguments": {
+            "artist_mbid": "650bf385-6f6d-4992-a3b9-779d144920a4",
+            "limit": 5
+          },
+          "ok": true,
+          "returned": 5
+        }
+      ]
+    }
+  ]
+}

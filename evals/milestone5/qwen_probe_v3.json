@@ -1,0 +1,201 @@
+{
+  "mode": "actual_qwen_draft_replay",
+  "summary": {
+    "cases": 1,
+    "baseline_hard_violation_cases": 0,
+    "validator_hard_violation_cases": 0,
+    "correct_drafts": 0,
+    "false_positives": 0,
+    "false_positive_rate": null,
+    "raw_model_false_positives": 0,
+    "model_disagreements": 0,
+    "fixture_content_passes": 0,
+    "fixture_content_failures": 0,
+    "fail_open_cases": 0,
+    "blocked_or_exhausted_cases": 0,
+    "failed_to_certify_cases": 0,
+    "retrieved_ids_before": 10,
+    "retrieved_ids_after": 10,
+    "cases_losing_retrieved_ids": 0
+  },
+  "cases": [
+    {
+      "case": "actual_qwen_draft",
+      "gold_correct": null,
+      "before_rules": [],
+      "after_rules": [],
+      "fixture_content_ok": null,
+      "raw_model_false_positive": null,
+      "model_disagreements": [],
+      "false_positive": null,
+      "before": {
+        "status": "answered",
+        "answer": "Here are ten recordings of 'Minor Swing' specifically performed by Django Reinhardt, along with their respective MBIDs:\n\n1. MBID: 19980f9d-830e-4abe-a216-f54d6bdb54e8\n2. MBID: c97290c2-31ab-41c2-bf12-222cfb992b24\n3. MBID: a06c6165-06d1-41be-8528-61741eea5974\n4. MBID: c33c701f-3cea-42f4-962b-2b3e22e3b59c\n5. MBID: 16c12da0-3161-4fb5-990e-043f85bbd296\n6. MBID: 008d9a49-eff7-468b-a7d2-074349d47e0e\n7. MBID: 8e855a27-7bdf-44b8-be80-13abfb1fa0b1\n8. MBID: 6ce02098-254b-4790-994a-6b8743f263cf\n9. MBID: f9299b0c-2afc-417f-9f29-114a94113ad3\n10. MBID: 8f523d4d-592c-4e06-a101-d1556a85f427",
+        "confidence": "high",
+        "sources": [
+          "https://musicbrainz.org/recording/19980f9d-830e-4abe-a216-f54d6bdb54e8",
+          "https://musicbrainz.org/recording/c97290c2-31ab-41c2-bf12-222cfb992b24",
+          "https://musicbrainz.org/recording/a06c6165-06d1-41be-8528-61741eea5974",
+          "https://musicbrainz.org/recording/c33c701f-3cea-42f4-962b-2b3e22e3b59c",
+          "https://musicbrainz.org/recording/16c12da0-3161-4fb5-990e-043f85bbd296",
+          "https://musicbrainz.org/recording/008d9a49-eff7-468b-a7d2-074349d47e0e",
+          "https://musicbrainz.org/recording/8e855a27-7bdf-44b8-be80-13abfb1fa0b1",
+          "https://musicbrainz.org/recording/6ce02098-254b-4790-994a-6b8743f263cf",
+          "https://musicbrainz.org/recording/f9299b0c-2afc-417f-9f29-114a94113ad3",
+          "https://musicbrainz.org/recording/8f523d4d-592c-4e06-a101-d1556a85f427"
+        ]
+      },
+      "after": {
+        "status": "answered",
+        "answer": "Here are ten recordings of 'Minor Swing' specifically performed by Django Reinhardt, along with their respective MBIDs:\n\n1. MBID: 19980f9d-830e-4abe-a216-f54d6bdb54e8\n2. MBID: c97290c2-31ab-41c2-bf12-222cfb992b24\n3. MBID: a06c6165-06d1-41be-8528-61741eea5974\n4. MBID: c33c701f-3cea-42f4-962b-2b3e22e3b59c\n5. MBID: 16c12da0-3161-4fb5-990e-043f85bbd296\n6. MBID: 008d9a49-eff7-468b-a7d2-074349d47e0e\n7. MBID: 8e855a27-7bdf-44b8-be80-13abfb1fa0b1\n8. MBID: 6ce02098-254b-4790-994a-6b8743f263cf\n9. MBID: f9299b0c-2afc-417f-9f29-114a94113ad3\n10. MBID: 8f523d4d-592c-4e06-a101-d1556a85f427",
+        "confidence": "high",
+        "sources": [
+          "https://musicbrainz.org/recording/19980f9d-830e-4abe-a216-f54d6bdb54e8",
+          "https://musicbrainz.org/recording/c97290c2-31ab-41c2-bf12-222cfb992b24",
+          "https://musicbrainz.org/recording/a06c6165-06d1-41be-8528-61741eea5974",
+          "https://musicbrainz.org/recording/c33c701f-3cea-42f4-962b-2b3e22e3b59c",
+          "https://musicbrainz.org/recording/16c12da0-3161-4fb5-990e-043f85bbd296",
+          "https://musicbrainz.org/recording/008d9a49-eff7-468b-a7d2-074349d47e0e",
+          "https://musicbrainz.org/recording/8e855a27-7bdf-44b8-be80-13abfb1fa0b1",
+          "https://musicbrainz.org/recording/6ce02098-254b-4790-994a-6b8743f263cf",
+          "https://musicbrainz.org/recording/f9299b0c-2afc-417f-9f29-114a94113ad3",
+          "https://musicbrainz.org/recording/8f523d4d-592c-4e06-a101-d1556a85f427"
+        ]
+      },
+      "outcome": "pass",
+      "trace": [
+        {
+          "event": "validator_decision",
+          "attempt": 0,
+          "verdict": "pass",
+          "rules": [],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_outcome",
+          "outcome": "pass",
+          "revisions": 0
+        }
+      ],
+      "inference": [
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "pass",
+            "rules": [],
+            "reason": "All recordings are correctly attributed to Django Reinhardt and have valid MBIDs with corresponding entries in the recordings array."
+          }
+        }
+      ],
+      "evidence_recordings": [
+        {
+          "mbid": "19980f9d-830e-4abe-a216-f54d6bdb54e8",
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "c97290c2-31ab-41c2-bf12-222cfb992b24",
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "a06c6165-06d1-41be-8528-61741eea5974",
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "c33c701f-3cea-42f4-962b-2b3e22e3b59c",
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "16c12da0-3161-4fb5-990e-043f85bbd296",
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "008d9a49-eff7-468b-a7d2-074349d47e0e",
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "8e855a27-7bdf-44b8-be80-13abfb1fa0b1",
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "6ce02098-254b-4790-994a-6b8743f263cf",
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "f9299b0c-2afc-417f-9f29-114a94113ad3",
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "8f523d4d-592c-4e06-a101-d1556a85f427",
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt"
+        }
+      ],
+      "evidence_wikipedia": [],
+      "evidence_events": [],
+      "strict_searches": [
+        {
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt",
+          "ids": [
+            "19980f9d-830e-4abe-a216-f54d6bdb54e8",
+            "c97290c2-31ab-41c2-bf12-222cfb992b24",
+            "a06c6165-06d1-41be-8528-61741eea5974",
+            "c33c701f-3cea-42f4-962b-2b3e22e3b59c",
+            "16c12da0-3161-4fb5-990e-043f85bbd296",
+            "008d9a49-eff7-468b-a7d2-074349d47e0e",
+            "8e855a27-7bdf-44b8-be80-13abfb1fa0b1",
+            "6ce02098-254b-4790-994a-6b8743f263cf",
+            "f9299b0c-2afc-417f-9f29-114a94113ad3",
+            "8f523d4d-592c-4e06-a101-d1556a85f427"
+          ]
+        }
+      ],
+      "before_retrieved_ids": [
+        "008d9a49-eff7-468b-a7d2-074349d47e0e",
+        "16c12da0-3161-4fb5-990e-043f85bbd296",
+        "19980f9d-830e-4abe-a216-f54d6bdb54e8",
+        "6ce02098-254b-4790-994a-6b8743f263cf",
+        "8e855a27-7bdf-44b8-be80-13abfb1fa0b1",
+        "8f523d4d-592c-4e06-a101-d1556a85f427",
+        "a06c6165-06d1-41be-8528-61741eea5974",
+        "c33c701f-3cea-42f4-962b-2b3e22e3b59c",
+        "c97290c2-31ab-41c2-bf12-222cfb992b24",
+        "f9299b0c-2afc-417f-9f29-114a94113ad3"
+      ],
+      "after_retrieved_ids": [
+        "008d9a49-eff7-468b-a7d2-074349d47e0e",
+        "16c12da0-3161-4fb5-990e-043f85bbd296",
+        "19980f9d-830e-4abe-a216-f54d6bdb54e8",
+        "6ce02098-254b-4790-994a-6b8743f263cf",
+        "8e855a27-7bdf-44b8-be80-13abfb1fa0b1",
+        "8f523d4d-592c-4e06-a101-d1556a85f427",
+        "a06c6165-06d1-41be-8528-61741eea5974",
+        "c33c701f-3cea-42f4-962b-2b3e22e3b59c",
+        "c97290c2-31ab-41c2-bf12-222cfb992b24",
+        "f9299b0c-2afc-417f-9f29-114a94113ad3"
+      ],
+      "catalog_calls": [
+        {
+          "tool": "musicbrainz_find_recordings",
+          "arguments": {
+            "title": "Minor Swing",
+            "artist": "Django Reinhardt",
+            "limit": 10
+          },
+          "ok": true,
+          "returned": 10
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,290 @@
+{
+  "mode": "actual_qwen_draft_replay",
+  "summary": {
+    "cases": 1,
+    "baseline_hard_violation_cases": 0,
+    "validator_hard_violation_cases": 0,
+    "correct_drafts": 0,
+    "false_positives": 0,
+    "false_positive_rate": null,
+    "raw_model_false_positives": 0,
+    "model_disagreements": 0,
+    "fixture_content_passes": 0,
+    "fixture_content_failures": 0,
+    "fail_open_cases": 0,
+    "blocked_or_exhausted_cases": 1,
+    "failed_to_certify_cases": 1,
+    "retrieved_ids_before": 5,
+    "retrieved_ids_after": 0,
+    "cases_losing_retrieved_ids": 1
+  },
+  "cases": [
+    {
+      "case": "actual_qwen_draft",
+      "gold_correct": null,
+      "before_rules": [],
+      "after_rules": [],
+      "fixture_content_ok": null,
+      "raw_model_false_positive": null,
+      "model_disagreements": [],
+      "false_positive": null,
+      "before": {
+        "status": "answered",
+        "answer": "Here are five recordings of 'Minor Swing' by Django Reinhardt, along with their recording dates and MBIDs:\n\n1. **Title:** Minor Swing\n   - **Recording Date:** 2000\n   - **MBID:** 2659948d-d9ae-4704-bafc-7f0281bbfabc\n\n2. **Title:** Minor Swing\n   - **Recording Date:** 2008-12-01\n   - **MBID:** 3af79623-1459-4af8-8692-f4b73684edcf\n\n3. **Title:** Minor Swing\n   - **Recording Date:** 2009\n   - **MBID:** 5cd7ec23-1554-4f67-975e-c5e5131d24ce\n\n4. **Title:** Minor Swing\n   - **Recording Date:** 2001-04-21\n   - **MBID:** 268f5a91-64bb-4163-a048-992c0092e42a\n\n5. **Title:** Minor Swing\n   - **Recording Date:** 1996\n   - **MBID:** fc943b69-6634-4510-af22-e61d36945576\n\nNote: The 'first_release_date' represents the earliest known release date of the recording, not necessarily the exact recording date.",
+        "confidence": "high",
+        "sources": [
+          "https://musicbrainz.org/recording/2659948d-d9ae-4704-bafc-7f0281bbfabc",
+          "https://musicbrainz.org/recording/3af79623-1459-4af8-8692-f4b73684edcf",
+          "https://musicbrainz.org/recording/5cd7ec23-1554-4f67-975e-c5e5131d24ce",
+          "https://musicbrainz.org/recording/268f5a91-64bb-4163-a048-992c0092e42a",
+          "https://musicbrainz.org/recording/fc943b69-6634-4510-af22-e61d36945576"
+        ]
+      },
+      "after": {
+        "status": "answered_low_confidence",
+        "answer": "I could not validate the requested claims against the available evidence. Unsupported details were withheld.",
+        "confidence": "low",
+        "sources": []
+      },
+      "outcome": "revision_exhausted",
+      "trace": [
+        {
+          "event": "validator_decision",
+          "attempt": 0,
+          "verdict": "revise",
+          "rules": [
+            "historical_date"
+          ],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_revision",
+          "revision": 1
+        },
+        {
+          "event": "validator_decision",
+          "attempt": 1,
+          "verdict": "revise",
+          "rules": [
+            "historical_date"
+          ],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_revision",
+          "revision": 2
+        },
+        {
+          "event": "validator_decision",
+          "attempt": 2,
+          "verdict": "revise",
+          "rules": [
+            "historical_date"
+          ],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_outcome",
+          "outcome": "revision_exhausted",
+          "revisions": 2
+        }
+      ],
+      "inference": [
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "revise",
+            "rules": [
+              "historical_date"
+            ],
+            "reason": "The recording dates provided (e.g., 2000, 2008-12-01) are not consistent with the 1937 request. The dates should be from the 1930s."
+          }
+        },
+        {
+          "stage": "revision",
+          "response": {
+            "answer": "There is no evidence of recordings of 'Minor Swing' by Django Reinhardt in 1937. The provided recording dates (e.g., 2000, 2008-12-01) are not consistent with the 1937 request. The dates should be from the 1930s.",
+            "sources": []
+          }
+        },
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "revise",
+            "rules": [
+              "historical_date"
+            ],
+            "reason": "The draft response incorrectly states that there is no evidence of recordings of 'Minor Swing' by Django Reinhardt in 1937, but the provided recordings include multiple entries for 'Minor Swing' by Django Reinhardt. However, the dates associated with these recordings are not provided, and the request explicitly asks for exact recording dates. The response should include the recording dates for the 'Minor Swing' tracks to fully satisfy the request."
+          }
+        },
+        {
+          "stage": "revision",
+          "response": {
+            "answer": "There is no evidence of exact recording dates for the 'Minor Swing' recordings by Django Reinhardt in 1937. The provided recordings include multiple entries for 'Minor Swing' by Django Reinhardt, but the exact recording dates are not available in the data.",
+            "sources": [
+              "https://musicbrainz.org/"
+            ]
+          }
+        },
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "revise",
+            "rules": [
+              "historical_date"
+            ],
+            "reason": "The draft mentions there is no evidence of exact recording dates for 'Minor Swing' by Django Reinhardt in 1937, but the request explicitly asks for exact recording dates. This claim is unsupported and cannot be verified with the provided data."
+          }
+        }
+      ],
+      "evidence_recordings": [
+        {
+          "mbid": "97325370-73a1-4e2b-92c1-e82fac6989e5",
+          "title": "Manoir de Mes Rêves",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "43f95d59-2bca-416b-9b9d-85f95a15a11e",
+          "title": "Chicago",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "39e9fe04-d106-4194-8e95-cefba48ae1e9",
+          "title": "A Little Love, a Little Kiss",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "268ae543-8853-45a4-bdf9-f76aa2f5bf36",
+          "title": "Boddy and Soul",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "40e5d31e-878a-471e-915a-ba880c54af15",
+          "title": "In a Sentimental Mood",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "2659948d-d9ae-4704-bafc-7f0281bbfabc",
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "3af79623-1459-4af8-8692-f4b73684edcf",
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "5cd7ec23-1554-4f67-975e-c5e5131d24ce",
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "268f5a91-64bb-4163-a048-992c0092e42a",
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt"
+        },
+        {
+          "mbid": "fc943b69-6634-4510-af22-e61d36945576",
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt"
+        }
+      ],
+      "evidence_wikipedia": [],
+      "evidence_events": [],
+      "strict_searches": [
+        {
+          "title": "Minor Swing",
+          "artist": "Django Reinhardt",
+          "ids": [
+            "2659948d-d9ae-4704-bafc-7f0281bbfabc",
+            "3af79623-1459-4af8-8692-f4b73684edcf",
+            "5cd7ec23-1554-4f67-975e-c5e5131d24ce",
+            "268f5a91-64bb-4163-a048-992c0092e42a",
+            "fc943b69-6634-4510-af22-e61d36945576"
+          ]
+        }
+      ],
+      "before_retrieved_ids": [
+        "2659948d-d9ae-4704-bafc-7f0281bbfabc",
+        "268f5a91-64bb-4163-a048-992c0092e42a",
+        "3af79623-1459-4af8-8692-f4b73684edcf",
+        "5cd7ec23-1554-4f67-975e-c5e5131d24ce",
+        "fc943b69-6634-4510-af22-e61d36945576"
+      ],
+      "after_retrieved_ids": [],
+      "catalog_calls": [
+        {
+          "tool": "musicbrainz_search_artists",
+          "arguments": {
+            "query": "Django Reinhardt",
+            "limit": 1
+          },
+          "ok": true,
+          "returned": null
+        },
+        {
+          "tool": "musicbrainz_get_artist_recordings",
+          "arguments": {
+            "artist_mbid": "650bf385-6f6d-4992-a3b9-779d144920a4",
+            "limit": 5
+          },
+          "ok": true,
+          "returned": 5
+        },
+        {
+          "tool": "musicbrainz_find_recordings",
+          "arguments": {
+            "title": "Minor Swing",
+            "artist": "Django Reinhardt",
+            "limit": 5
+          },
+          "ok": true,
+          "returned": 5
+        },
+        {
+          "tool": "musicbrainz_lookup_recording",
+          "arguments": {
+            "mbid": "2659948d-d9ae-4704-bafc-7f0281bbfabc"
+          },
+          "ok": true,
+          "returned": null
+        },
+        {
+          "tool": "musicbrainz_lookup_recording",
+          "arguments": {
+            "mbid": "3af79623-1459-4af8-8692-f4b73684edcf"
+          },
+          "ok": true,
+          "returned": null
+        },
+        {
+          "tool": "musicbrainz_lookup_recording",
+          "arguments": {
+            "mbid": "5cd7ec23-1554-4f67-975e-c5e5131d24ce"
+          },
+          "ok": true,
+          "returned": null
+        },
+        {
+          "tool": "musicbrainz_lookup_recording",
+          "arguments": {
+            "mbid": "268f5a91-64bb-4163-a048-992c0092e42a"
+          },
+          "ok": true,
+          "returned": null
+        },
+        {
+          "tool": "musicbrainz_lookup_recording",
+          "arguments": {
+            "mbid": "fc943b69-6634-4510-af22-e61d36945576"
+          },
+          "ok": true,
+          "returned": null
+        }
+      ]
+    }
+  ]
+}

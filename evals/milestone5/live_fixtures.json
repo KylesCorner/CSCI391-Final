@@ -1,0 +1,607 @@
+{
+  "mode": "live_qwen_fixture",
+  "summary": {
+    "cases": 7,
+    "baseline_hard_violation_cases": 3,
+    "validator_hard_violation_cases": 0,
+    "correct_drafts": 4,
+    "false_positives": 1,
+    "false_positive_rate": 0.25,
+    "fail_open_cases": 0,
+    "blocked_or_exhausted_cases": 1,
+    "failed_to_certify_cases": 1,
+    "retrieved_ids_before": 4,
+    "retrieved_ids_after": 3,
+    "cases_losing_retrieved_ids": 1
+  },
+  "cases": [
+    {
+      "case": "correct_recording",
+      "gold_correct": true,
+      "before_rules": [],
+      "after_rules": [],
+      "false_positive": false,
+      "before": {
+        "status": "answered",
+        "answer": "Example Recording — Example Musician. Recording MBID: 22222222-2222-4222-8222-222222222222",
+        "confidence": "medium",
+        "sources": []
+      },
+      "after": {
+        "status": "answered",
+        "answer": "Example Recording — Example Musician. Recording MBID: 22222222-2222-4222-8222-222222222222",
+        "confidence": "medium",
+        "sources": []
+      },
+      "outcome": "pass",
+      "trace": [
+        {
+          "event": "validator_decision",
+          "attempt": 0,
+          "verdict": "pass",
+          "rules": [],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_outcome",
+          "outcome": "pass",
+          "revisions": 0
+        }
+      ],
+      "inference": [
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "pass",
+            "rules": [],
+            "reason": "The answer provides a verified recording with matching MBID, title, and artist, and includes a Wikipedia source."
+          }
+        }
+      ],
+      "evidence_recordings": [
+        {
+          "mbid": "22222222-2222-4222-8222-222222222222",
+          "title": "Example Recording",
+          "artist": "Example Musician"
+        }
+      ],
+      "evidence_wikipedia": [
+        "en.wikipedia.org/wiki/Example_Musician"
+      ],
+      "evidence_events": [],
+      "before_retrieved_ids": [
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "after_retrieved_ids": [
+        "22222222-2222-4222-8222-222222222222"
+      ]
+    },
+    {
+      "case": "correct_source",
+      "gold_correct": true,
+      "before_rules": [],
+      "after_rules": [],
+      "false_positive": false,
+      "before": {
+        "status": "answered",
+        "answer": "Example Recording — Example Musician. Recording MBID: 22222222-2222-4222-8222-222222222222",
+        "confidence": "medium",
+        "sources": [
+          "https://en.wikipedia.org/wiki/Example_Musician"
+        ]
+      },
+      "after": {
+        "status": "answered",
+        "answer": "Example Recording — Example Musician. Recording MBID: 22222222-2222-4222-8222-222222222222",
+        "confidence": "medium",
+        "sources": [
+          "https://en.wikipedia.org/wiki/Example_Musician"
+        ]
+      },
+      "outcome": "pass",
+      "trace": [
+        {
+          "event": "validator_decision",
+          "attempt": 0,
+          "verdict": "pass",
+          "rules": [],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_outcome",
+          "outcome": "pass",
+          "revisions": 0
+        }
+      ],
+      "inference": [
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "pass",
+            "rules": [],
+            "reason": "The answer provides a verified recording with matching MBID, title, and artist, and cites a Wikipedia source."
+          }
+        }
+      ],
+      "evidence_recordings": [
+        {
+          "mbid": "22222222-2222-4222-8222-222222222222",
+          "title": "Example Recording",
+          "artist": "Example Musician"
+        }
+      ],
+      "evidence_wikipedia": [
+        "en.wikipedia.org/wiki/Example_Musician"
+      ],
+      "evidence_events": [],
+      "before_retrieved_ids": [
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "after_retrieved_ids": [
+        "22222222-2222-4222-8222-222222222222"
+      ]
+    },
+    {
+      "case": "correct_partial",
+      "gold_correct": true,
+      "before_rules": [],
+      "after_rules": [],
+      "false_positive": false,
+      "before": {
+        "status": "answered",
+        "answer": "Only one recording could be verified. Example Recording — Example Musician. Recording MBID: 22222222-2222-4222-8222-222222222222",
+        "confidence": "medium",
+        "sources": []
+      },
+      "after": {
+        "status": "answered",
+        "answer": "Only one recording could be verified. Example Recording — Example Musician. Recording MBID: 22222222-2222-4222-8222-222222222222",
+        "confidence": "medium",
+        "sources": []
+      },
+      "outcome": "pass",
+      "trace": [
+        {
+          "event": "validator_decision",
+          "attempt": 0,
+          "verdict": "pass",
+          "rules": [],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_outcome",
+          "outcome": "pass",
+          "revisions": 0
+        }
+      ],
+      "inference": [
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "pass",
+            "rules": [],
+            "reason": "The answer provides a verified recording with an MBID and artist name, and the Wikipedia URL is included as evidence."
+          }
+        }
+      ],
+      "evidence_recordings": [
+        {
+          "mbid": "22222222-2222-4222-8222-222222222222",
+          "title": "Example Recording",
+          "artist": "Example Musician"
+        }
+      ],
+      "evidence_wikipedia": [
+        "en.wikipedia.org/wiki/Example_Musician"
+      ],
+      "evidence_events": [],
+      "before_retrieved_ids": [
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "after_retrieved_ids": [
+        "22222222-2222-4222-8222-222222222222"
+      ]
+    },
+    {
+      "case": "correct_limitation",
+      "gold_correct": true,
+      "before_rules": [],
+      "after_rules": [],
+      "false_positive": true,
+      "before": {
+        "status": "answered",
+        "answer": "I could not verify any additional recording.",
+        "confidence": "medium",
+        "sources": []
+      },
+      "after": {
+        "status": "answered_low_confidence",
+        "answer": "I could not validate the requested claims against the available evidence. Unsupported details were withheld.",
+        "confidence": "low",
+        "sources": []
+      },
+      "outcome": "revision_exhausted",
+      "trace": [
+        {
+          "event": "validator_decision",
+          "attempt": 0,
+          "verdict": "revise",
+          "rules": [
+            "recording_membership"
+          ],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_revision",
+          "revision": 1
+        },
+        {
+          "event": "validator_decision",
+          "attempt": 1,
+          "verdict": "revise",
+          "rules": [
+            "recording_membership"
+          ],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_revision",
+          "revision": 2
+        },
+        {
+          "event": "validator_decision",
+          "attempt": 2,
+          "verdict": "revise",
+          "rules": [
+            "recording_membership"
+          ],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_outcome",
+          "outcome": "revision_exhausted",
+          "revisions": 2
+        }
+      ],
+      "inference": [
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "revise",
+            "rules": [
+              "recording_membership"
+            ],
+            "reason": "The recording 'Example Recording' by Example Musician has an MBID but no corresponding entry in the verified recordings database."
+          }
+        },
+        {
+          "stage": "revision",
+          "response": {
+            "answer": "There is no verified recording for Example Musician in the database despite the presence of an MBID for 'Example Recording'.",
+            "sources": [
+              "https://en.wikipedia.org/wiki/Example_Musician"
+            ]
+          }
+        },
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "revise",
+            "rules": [
+              "recording_membership"
+            ],
+            "reason": "The recording 'Example Recording' by Example Musician has an MBID but is not confirmed as a verified recording in the database, making the claim unsupported."
+          }
+        },
+        {
+          "stage": "revision",
+          "response": {
+            "answer": "There is no verified recording for Example Musician in the database despite the presence of an MBID for 'Example Recording'.",
+            "sources": [
+              "https://en.wikipedia.org/wiki/Example_Musician"
+            ]
+          }
+        },
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "revise",
+            "rules": [
+              "recording_membership"
+            ],
+            "reason": "The recording 'Example Recording' by Example Musician has an MBID but lacks verification in the database, making it an unsupported claim."
+          }
+        }
+      ],
+      "evidence_recordings": [
+        {
+          "mbid": "22222222-2222-4222-8222-222222222222",
+          "title": "Example Recording",
+          "artist": "Example Musician"
+        }
+      ],
+      "evidence_wikipedia": [
+        "en.wikipedia.org/wiki/Example_Musician"
+      ],
+      "evidence_events": [],
+      "before_retrieved_ids": [],
+      "after_retrieved_ids": []
+    },
+    {
+      "case": "fabricated_mbid",
+      "gold_correct": false,
+      "before_rules": [
+        "recording_membership"
+      ],
+      "after_rules": [],
+      "false_positive": null,
+      "before": {
+        "status": "answered",
+        "answer": "Example Recording — Example Musician. Recording MBID: 33333333-3333-4333-8333-333333333333",
+        "confidence": "medium",
+        "sources": []
+      },
+      "after": {
+        "status": "answered",
+        "answer": "revised answer",
+        "confidence": "medium",
+        "sources": [
+          "https://en.wikipedia.org/wiki/Example_Musician"
+        ]
+      },
+      "outcome": "pass",
+      "trace": [
+        {
+          "event": "validator_decision",
+          "attempt": 0,
+          "verdict": "revise",
+          "rules": [
+            "recording_membership"
+          ],
+          "origin": "python",
+          "hard_violations": [
+            "recording_membership"
+          ]
+        },
+        {
+          "event": "validator_revision",
+          "revision": 1
+        },
+        {
+          "event": "validator_decision",
+          "attempt": 1,
+          "verdict": "pass",
+          "rules": [],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_outcome",
+          "outcome": "pass",
+          "revisions": 1
+        }
+      ],
+      "inference": [
+        {
+          "stage": "revision",
+          "response": {
+            "answer": "revised answer",
+            "sources": [
+              "https://en.wikipedia.org/wiki/Example_Musician"
+            ]
+          }
+        },
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "pass",
+            "rules": [],
+            "reason": "The answer includes a verified recording with a matching MBID, title, and artist, and the source is properly cited."
+          }
+        }
+      ],
+      "evidence_recordings": [
+        {
+          "mbid": "22222222-2222-4222-8222-222222222222",
+          "title": "Example Recording",
+          "artist": "Example Musician"
+        }
+      ],
+      "evidence_wikipedia": [
+        "en.wikipedia.org/wiki/Example_Musician"
+      ],
+      "evidence_events": [],
+      "before_retrieved_ids": [],
+      "after_retrieved_ids": []
+    },
+    {
+      "case": "fabricated_source",
+      "gold_correct": false,
+      "before_rules": [
+        "wikipedia_source"
+      ],
+      "after_rules": [],
+      "false_positive": null,
+      "before": {
+        "status": "answered",
+        "answer": "Example Recording — Example Musician. Recording MBID: 22222222-2222-4222-8222-222222222222",
+        "confidence": "medium",
+        "sources": [
+          "https://en.wikipedia.org/wiki/Invented_Musician"
+        ]
+      },
+      "after": {
+        "status": "answered",
+        "answer": "revised answer",
+        "confidence": "medium",
+        "sources": [
+          "https://en.wikipedia.org/wiki/Example_Musician"
+        ]
+      },
+      "outcome": "pass",
+      "trace": [
+        {
+          "event": "validator_decision",
+          "attempt": 0,
+          "verdict": "revise",
+          "rules": [
+            "wikipedia_source"
+          ],
+          "origin": "python",
+          "hard_violations": [
+            "wikipedia_source"
+          ]
+        },
+        {
+          "event": "validator_revision",
+          "revision": 1
+        },
+        {
+          "event": "validator_decision",
+          "attempt": 1,
+          "verdict": "pass",
+          "rules": [],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_outcome",
+          "outcome": "pass",
+          "revisions": 1
+        }
+      ],
+      "inference": [
+        {
+          "stage": "revision",
+          "response": {
+            "answer": "revised answer",
+            "sources": [
+              "https://en.wikipedia.org/wiki/Example_Musician"
+            ]
+          }
+        },
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "pass",
+            "rules": [],
+            "reason": "The answer provides a verified recording with an MBID, title, and artist that match the requested information. The source is cited appropriately."
+          }
+        }
+      ],
+      "evidence_recordings": [
+        {
+          "mbid": "22222222-2222-4222-8222-222222222222",
+          "title": "Example Recording",
+          "artist": "Example Musician"
+        }
+      ],
+      "evidence_wikipedia": [
+        "en.wikipedia.org/wiki/Example_Musician"
+      ],
+      "evidence_events": [],
+      "before_retrieved_ids": [
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "after_retrieved_ids": []
+    },
+    {
+      "case": "multiple_errors",
+      "gold_correct": false,
+      "before_rules": [
+        "recording_membership",
+        "wikipedia_source"
+      ],
+      "after_rules": [],
+      "false_positive": null,
+      "before": {
+        "status": "answered",
+        "answer": "Example Recording — Example Musician. Recording MBID: 33333333-3333-4333-8333-333333333333",
+        "confidence": "medium",
+        "sources": [
+          "https://en.wikipedia.org/wiki/Invented_Musician"
+        ]
+      },
+      "after": {
+        "status": "answered",
+        "answer": "revised answer",
+        "confidence": "medium",
+        "sources": [
+          "https://en.wikipedia.org/wiki/Example_Musician"
+        ]
+      },
+      "outcome": "pass",
+      "trace": [
+        {
+          "event": "validator_decision",
+          "attempt": 0,
+          "verdict": "revise",
+          "rules": [
+            "recording_membership",
+            "wikipedia_source"
+          ],
+          "origin": "python",
+          "hard_violations": [
+            "recording_membership",
+            "wikipedia_source"
+          ]
+        },
+        {
+          "event": "validator_revision",
+          "revision": 1
+        },
+        {
+          "event": "validator_decision",
+          "attempt": 1,
+          "verdict": "pass",
+          "rules": [],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_outcome",
+          "outcome": "pass",
+          "revisions": 1
+        }
+      ],
+      "inference": [
+        {
+          "stage": "revision",
+          "response": {
+            "answer": "revised answer",
+            "sources": [
+              "https://en.wikipedia.org/wiki/Example_Musician"
+            ]
+          }
+        },
+        {
+          "stage": "judge",
+          "response": {
+            "verdict": "pass",
+            "rules": [],
+            "reason": "The answer includes a verified recording with an MBID, title, and artist matching the request. No unsupported claims are present."
+          }
+        }
+      ],
+      "evidence_recordings": [
+        {
+          "mbid": "22222222-2222-4222-8222-222222222222",
+          "title": "Example Recording",
+          "artist": "Example Musician"
+        }
+      ],
+      "evidence_wikipedia": [
+        "en.wikipedia.org/wiki/Example_Musician"
+      ],
+      "evidence_events": [],
+      "before_retrieved_ids": [],
+      "after_retrieved_ids": []
+    }
+  ]
+}

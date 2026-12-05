@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import re
 import sys
 from typing import Any
 
@@ -21,6 +22,7 @@ from history_evidence import (HistoryEvidence, is_history_recording_request, req
                               requested_genre)
 from history_workflow import HistoryWorkflow, TOOLS as HISTORY_TOOLS
 from history_composites import HistoryComposites, expand_history_log
+from validator import FinalAnswerValidator, collect_evidence
 from history_preferences import HistoryPreferences, requested_personalization, TOOL as PREFERENCE_TOOL, GENRE_TOOL
 
 SYSTEM_PROMPT = """You are Encore, a precise music discovery and research agent.
@@ -95,7 +97,7 @@ class EncoreAgent:
         router: ToolRouter | None = None,
         loop: ExecutionLoop | None = None,
         music: Any | None = None, approve=None, history_composites: bool = False,
-        planning: bool = False,
+        planning: bool = False, validator: bool = True,
     ) -> None:
         if any(type(value) is not int or value < 1 for value in (max_steps, max_tool_calls)):
             raise ValueError("Agent budgets must be positive integers")
@@ -127,6 +129,7 @@ class EncoreAgent:
                 metadata=ToolMetadata(source=source, cost="free", read_only=spec["read_only"]))
         self.history_composites = history_composites
         self.planning = planning
+        self.validator_enabled = validator
         if planning and not history_composites:
             raise ValueError("Phase 4.3 planning requires history_composites=True")
         self.max_steps = max_steps
@@ -411,7 +414,57 @@ class EncoreAgent:
                 result.status = RunStatus.LOW_CONFIDENCE
                 result.confidence = "low"
                 self.trace.emit("cloud_error", status="error")
+        # Milestone 5: validation runs after deterministic history rendering and
+        # optional cloud synthesis, before conversation persistence. Never replay writes.
         result.used_openai = used_openai
+        unvalidated = result.final_answer
+        if not self.validator_enabled:
+            self.trace.emit("validator_outcome", outcome="disabled", revisions=0)
+        else:
+            try:
+                write_names = {spec["name"] for spec in self.registry.tool_definitions()
+                               if not self.registry.metadata(spec["name"]).read_only}
+                eligible = not any(row["tool"] in write_names for row in result.tool_log)
+                if eligible and result.status in {RunStatus.ANSWERED, RunStatus.LOW_CONFIDENCE}:
+                    from dataclasses import replace
+                    rendered = replace(result, sources=list(result.sources))
+                    recording_request = bool(Domain.CATALOG in decision.domains and
+                        re.search(r"\b(recordings?|tracks?|songs?|mbids?)\b", prompt, re.I))
+                    checked = collect_evidence(expand_history_log(result.tool_log), history_evidence,
+                                               recording_request=recording_request)
+                    result = FinalAnswerValidator(self.local, self.trace).validate(
+                        result, prompt, checked, historical_revision=lambda: replace(rendered))
+                else:
+                    self.trace.emit("validator_outcome", outcome="skipped",
+                                    reason="executor_status_or_write", revisions=0)
+            except Exception as exc:
+                # Evidence extraction errors are also validator infrastructure failures.
+                self.trace.emit("validator_error", stage="evidence", error_type=type(exc).__name__, fail_open=True)
+                self.trace.emit("validator_outcome", outcome="fail_open", revisions=0)
+        # Do not keep a rejected terminal draft in future model context, including
+        # the original final_answer tool arguments. Retain earlier evidence calls.
+        if result.final_answer != unvalidated and not workflow:
+            turn_start = len(self._history) + 2  # system, prior history, user
+            for index in range(len(messages) - 1, turn_start - 1, -1):
+                message = messages[index]
+                calls = message.get("tool_calls") or []
+                if (message.get("role") == "assistant" and len(calls) == 1
+                        and isinstance(calls[0], dict)
+                        and isinstance(calls[0].get("function"), dict)
+                        and calls[0]["function"].get("name") == "final_answer"
+                        and index + 1 < len(messages)
+                        and messages[index + 1].get("tool_name") == "final_answer"):
+                    del messages[index:]
+                    break
+            else:
+                while (len(messages) > turn_start and messages[-1].get("role") == "assistant"
+                       and not messages[-1].get("tool_calls")):
+                    messages.pop()
+            messages.append({"role": "assistant", "content": result.answer})
+        elif messages and messages[-1].get("role") == "assistant" and not messages[-1].get("tool_calls"):
+            messages[-1] = {"role": "assistant", "content": result.answer}
+        else:
+            messages.append({"role": "assistant", "content": result.answer})
         if workflow:
             # Keep checked history answers for subsequent conversational turns,
             # not raw provider payloads or synthetic controller messages.
@@ -435,7 +488,7 @@ def main() -> None:
     parser.add_argument("--debug", action="store_true", help="Print tool calls")
     parser.add_argument("--history-composites", action="store_true", help="Enable bounded historical composite reads (experimental)")
     parser.add_argument("--planning", action="store_true", help="Enable experimental On This Day Plan-and-Execute")
-    parser.add_argument("--disable", action="append", choices=["planning"], default=[], help="Disable an experimental pattern")
+    parser.add_argument("--disable", action="append", choices=["planning", "validator"], default=[], help="Disable an experimental pattern")
     parser.add_argument("--max-steps", type=int, default=12, help="ReAct step budget (default: 12)")
     parser.add_argument("--max-tool-calls", type=int, default=16, help="Tool-call budget (default: 16)")
     parser.add_argument("--interactive", action="store_true", help="Keep an in-process conversation")
@@ -501,7 +554,8 @@ def main() -> None:
             return False
 
     with EncoreAgent(max_steps=args.max_steps, max_tool_calls=args.max_tool_calls,
-                     approve=approve, history_composites=args.history_composites, planning=planning) as agent:
+                     approve=approve, history_composites=args.history_composites, planning=planning,
+                     validator="validator" not in args.disable) as agent:
         if args.prompt:
             prompt = " ".join(args.prompt)
             display(agent.ask(prompt, deep=args.deep, allow_cloud=not args.local_only), prompt)

@@ -99,14 +99,14 @@
 
 **Recommended: Validator-as-Wrapper (4A).**
 
-- [ ] Implement a code-enforced final-answer validator with **one to three checkable rules**, such as correct date, verifiable Wikipedia URL, and recording membership in a verified MBID set.
-- [ ] Have a separate validator prompt and structured verdict: `pass | revise | block`.
-- [ ] Cap revisions at **two**; a third unchecked attempt must never occur.
-- [ ] **Fail open** on validator failure, return the draft, and log `validator_error`.
-- [ ] After revision exhaustion, return `answered_low_confidence` or escalate.
-- [ ] Track false positives: correct happy-path answers incorrectly flagged.
-- [ ] Log validator decisions; implement `--disable validator` for ablation.
-- [ ] Show a concrete case where validation catches a claim that Qwen would otherwise have presented.
+- [x] Implement a code-enforced final-answer validator with **one to three checkable rules**, such as correct date, verifiable Wikipedia URL, and recording membership in a verified MBID set.
+- [x] Have a separate validator prompt and structured verdict: `pass | revise | block`.
+- [x] Cap revisions at **two**; a third unchecked attempt must never occur.
+- [x] **Fail open** on validator failure, return the draft, and log `validator_error`.
+- [x] After revision exhaustion, return `answered_low_confidence` or escalate.
+- [x] Track false positives: correct happy-path answers incorrectly flagged.
+- [x] Log validator decisions; implement `--disable validator` for ablation.
+- [x] Show a concrete case where validation catches a claim that Qwen would otherwise have presented.
 
 **Done when:** The validator measurably reduces unsupported facts/recordings without silently hiding its own failures.
 

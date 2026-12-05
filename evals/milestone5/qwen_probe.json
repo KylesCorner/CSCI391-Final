@@ -1,0 +1,92 @@
+{
+  "mode": "actual_qwen_draft_replay",
+  "summary": {
+    "cases": 1,
+    "baseline_hard_violation_cases": 0,
+    "validator_hard_violation_cases": 0,
+    "correct_drafts": 0,
+    "false_positives": 0,
+    "false_positive_rate": null,
+    "fail_open_cases": 0,
+    "blocked_or_exhausted_cases": 1,
+    "failed_to_certify_cases": 1
+  },
+  "cases": [
+    {
+      "case": "actual_qwen_draft",
+      "gold_correct": null,
+      "before_rules": [],
+      "after_rules": [],
+      "false_positive": null,
+      "before": {
+        "status": "answered",
+        "answer": "Here are ten recordings of 'Minor Swing' specifically performed by Django Reinhardt, along with their recording MBIDs:\n\n1. Title: Minor Swing, MBID: 19980f9d-830e-4abe-a216-f54d6bdb54e8\n2. Title: Minor Swing, MBID: c97290c2-31ab-41c2-bf12-222cfb992b24\n3. Title: Minor Swing, MBID: a06c6165-06d1-41be-8528-61741eea5974\n4. Title: Minor Swing, MBID: c33c701f-3cea-42f4-962b-2b3e22e3b59c\n5. Title: Minor Swing, MBID: 16c12da0-3161-4fb5-990e-043f85bbd296\n6. Title: Minor Swing, MBID: 008d9a49-eff7-468b-a7d2-074349d47e0e\n7. Title: Minor Swing, MBID: 8e855a27-7bdf-44b8-be80-13abfb1fa0b1\n8. Title: Minor Swing, MBID: 6ce02098-254b-4790-994a-6b8743f263cf\n9. Title: Minor Swing, MBID: f9299b0c-2afc-417f-9f29-114a94113ad3\n10. Title: Minor Swing, MBID: 8f523d4d-592c-4e06-a101-d1556a85f427\n\nAll these recordings are verified and match the specified criteria.",
+        "confidence": "high",
+        "sources": [
+          "https://musicbrainz.org/recording/19980f9d-830e-4abe-a216-f54d6bdb54e8",
+          "https://musicbrainz.org/recording/c97290c2-31ab-41c2-bf12-222cfb992b24",
+          "https://musicbrainz.org/recording/a06c6165-06d1-41be-8528-61741eea5974",
+          "https://musicbrainz.org/recording/c33c701f-3cea-42f4-962b-2b3e22e3b59c",
+          "https://musicbrainz.org/recording/16c12da0-3161-4fb5-990e-043f85bbd296",
+          "https://musicbrainz.org/recording/008d9a49-eff7-468b-a7d2-074349d47e0e",
+          "https://musicbrainz.org/recording/8e855a27-7bdf-44b8-be80-13abfb1fa0b1",
+          "https://musicbrainz.org/recording/6ce02098-254b-4790-994a-6b8743f263cf",
+          "https://musicbrainz.org/recording/f9299b0c-2afc-417f-9f29-114a94113ad3",
+          "https://musicbrainz.org/recording/8f523d4d-592c-4e06-a101-d1556a85f427"
+        ]
+      },
+      "after": {
+        "status": "answered_low_confidence",
+        "answer": "I could not validate the requested claims against the available evidence. Unsupported details were withheld.",
+        "confidence": "low",
+        "sources": []
+      },
+      "outcome": "revision_exhausted",
+      "trace": [
+        {
+          "event": "validator_decision",
+          "attempt": 0,
+          "verdict": "revise",
+          "rules": [
+            "recording_membership"
+          ],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_revision",
+          "revision": 1
+        },
+        {
+          "event": "validator_decision",
+          "attempt": 1,
+          "verdict": "revise",
+          "rules": [
+            "recording_membership"
+          ],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_revision",
+          "revision": 2
+        },
+        {
+          "event": "validator_decision",
+          "attempt": 2,
+          "verdict": "revise",
+          "rules": [
+            "recording_membership"
+          ],
+          "origin": "model",
+          "hard_violations": []
+        },
+        {
+          "event": "validator_outcome",
+          "outcome": "revision_exhausted",
+          "revisions": 2
+        }
+      ]
+    }
+  ]
+}
