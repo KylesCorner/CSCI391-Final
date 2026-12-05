@@ -1,10 +1,11 @@
-"""Phase 4.3: evidence-driven execution of a bounded historical plan.
+"""Phase 4.4: evidence-driven execution and bounded deterministic plan revision.
 
-Scope: On This Day with composite reads. No revision or write authorization.
+Scope: On This Day with composite reads. No write authorization.
 The LLM proposes a plan; the controller enforces a supported execution contract.
 """
 from __future__ import annotations
 import json
+from dataclasses import replace
 from plan_state import PlanError, StepStatus
 from planner import _trace_lines
 
@@ -16,6 +17,7 @@ ARTIST = 'musicbrainz_search_artists'
 CATALOG = 'musicbrainz_get_artist_recordings'
 RECORD = 'musicbrainz_lookup_recording'
 FINAL = 'final_answer'
+MAX_REVISIONS = 2
 
 
 def stages(personalized):
@@ -65,10 +67,15 @@ class PlanExecutor:
         self.started = set()
         self.finalized = False
         self.stop_reason = None
+        self.revision = 0
+        self.reads_by_role = {role: 0 for role, _, _ in self.rows}
+        self.archived_failures = []
+        self.revision_rejected = False
+        self.revised_ids = set()
 
     def emit(self, event, **fields):
         if self.trace is not None:
-            self.trace.emit(event, revision=0, **fields)
+            self.trace.emit(event, revision=self.revision, **fields)
 
     def active(self):
         ready = self.state.ready()
@@ -82,7 +89,9 @@ class PlanExecutor:
                                  permanent_failure=failure is not None, failure_reason=failure,
                                  evidence=evidence)
         self.emit('plan_step_attempt', plan_step=step.spec.step_id, attempts=new.attempts,
-                  no_progress=new.no_progress, progress=progress, status=new.status.name.lower())
+                  no_progress=new.no_progress, progress=progress, status=new.status.name.lower(),
+                  role=self.by_id[step.spec.step_id][0],
+                  stage_reads=self.reads_by_role[self.by_id[step.spec.step_id][0]])
         self.emit('plan_update', plan_step=step.spec.step_id, status=new.status.name.lower(),
                   reason=new.failure_reason, markdown_lines=_trace_lines(self.state))
         if new.status is StepStatus.FAILED:
@@ -94,7 +103,13 @@ class PlanExecutor:
         if step is None or self.stop_reason:
             return []
         names = set(step.spec.tools)
-        return [(n, a) for n, a in options if n in names]
+        eligible = [(n, a) for n, a in options if n in names]
+        # Revised investigation switches from broad model choice to the first
+        # controller-prioritized eligible branch. The original evidence and
+        # attempted-action ledger remain authoritative. No new tool is exposed.
+        if step.spec.step_id in self.revised_ids:
+            return eligible[:1]
+        return eligible
 
     def snapshot(self):
         ev = self.flow.evidence
@@ -111,6 +126,7 @@ class PlanExecutor:
         if step is None or name not in step.spec.tools:
             raise PlanError('Observation outside active plan step')
         role, _, cap = self.by_id[step.spec.step_id]
+        self.reads_by_role[role] += 1
         after = self.snapshot()
         if role == 'preferences':
             complete = self.flow.evidence.preferences.arguments() is None
@@ -125,7 +141,7 @@ class PlanExecutor:
         else:
             raise PlanError('Finalization is observed separately')
         failure = None
-        if not complete and step.attempts + 1 >= cap:
+        if not complete and self.reads_by_role[role] >= cap:
             # Absolute stage budget: even productive reads cannot exceed it.
             failure = 'step_read_budget_exhausted'
             progress = False
@@ -151,6 +167,73 @@ class PlanExecutor:
                 self.update(step, progress=False, failure='no_eligible_actions', evidence='No eligible action for active objective')
             return
 
+    def revise(self, raw_options, *, remaining_reads, remaining_steps):
+        """Revise only at a logical iteration boundary, never inside a composite.
+
+        Revision is deterministic and changes the investigation strategy to a
+        single controller-prioritized eligible branch at a time. It cannot
+        broaden authority, reset the stage/global budgets or alter evidence.
+        """
+        if not self.stop_reason or self.finalized or self.revision_rejected:
+            return False
+        failed = next((s for s in self.state.steps if s.status is StepStatus.FAILED), None)
+        reason = None
+        if failed is None or self.by_id[failed.spec.step_id][0] != 'investigation':
+            reason = 'unsupported_failed_stage'
+        elif self.stop_reason != 'no_progress_limit':
+            reason = 'non_recoverable_failure'
+        elif self.revision >= MAX_REVISIONS:
+            reason = 'revision_limit_exhausted'
+        elif remaining_reads <= 0 or remaining_steps <= 0:
+            reason = 'global_budget_exhausted'
+        elif self.reads_by_role['investigation'] >= self.by_id[failed.spec.step_id][2]:
+            reason = 'stage_budget_exhausted'
+        else:
+            eligible = [(n, a) for n, a in raw_options if n in failed.spec.tools]
+            if not eligible:
+                reason = 'no_remaining_eligible_actions'
+        if reason:
+            self.revision_rejected = True
+            self.emit('plan_revision_skipped', reason=reason, failure=self.stop_reason,
+                      remaining_reads=remaining_reads, remaining_steps=remaining_steps)
+            return False
+        previous = self.state
+        old_id = failed.spec.step_id
+        next_revision = self.revision + 1
+        new_id = f'investigation_revision_{next_revision}'
+        while any(s.spec.step_id == new_id for s in (*previous.steps, *self.archived_failures)):
+            new_id += '_r'
+        first_tool = eligible[0][0]
+        replacement = replace(failed.spec, step_id=new_id,
+            description='Resume investigation using controller-prioritized unattempted evidence branches',
+            inputs=f'Remaining eligible actions only; first tool={first_tool}; reuse verified evidence')
+        try:
+            successor = previous.replace_failed(old_id, replacement,
+                allowed_tools=set().union(*(names for _, names, _ in self.rows)))
+            validate_contract(successor, self.flow.evidence.preferences is not None)
+        except PlanError:
+            self.revision_rejected = True
+            self.emit('plan_revision_skipped', reason='invalid_successor_plan', failure=self.stop_reason)
+            return False
+        self.archived_failures.append(failed)
+        self.by_id[new_id] = self.by_id.pop(old_id)
+        self.state = successor
+        self.revision = next_revision
+        self.revised_ids.add(new_id)
+        failure = self.stop_reason
+        self.stop_reason = None
+        self.emit('plan_revision', previous_revision=next_revision-1,
+                  reason=failure, strategy='controller_prioritized_unattempted_branches',
+                  failed_step=old_id, replacement_step=new_id,
+                  failed_attempts=failed.attempts, failed_no_progress=failed.no_progress,
+                  next_tool=first_tool, eligible_actions=len(eligible),
+                  preserved_steps=[s.spec.step_id for s in previous.steps if s.status is StepStatus.COMPLETE],
+                  previous_markdown_lines=_trace_lines(previous), markdown_lines=_trace_lines(successor),
+                  remaining_reads=remaining_reads, remaining_steps=remaining_steps,
+                  stage_reads=self.reads_by_role['investigation'],
+                  stage_reads_remaining=self.by_id[new_id][2]-self.reads_by_role['investigation'])
+        return True
+
     def inject(self, messages):
         step = self.active()
         # Preserve the controller's existing last user message and evidence JSON.
@@ -174,7 +257,9 @@ class PlanExecutor:
         elif step and not self.stop_reason:
             self.update(step, progress=False, failure='execution_ended_before_objective', evidence='Executor stopped before objective completed')
         self.emit('plan_complete', complete=self.state.complete, reason=self.stop_reason,
-                  status=status, markdown_lines=_trace_lines(self.state))
+                  status=status, markdown_lines=_trace_lines(self.state),
+                  revisions=self.revision, stage_reads=dict(self.reads_by_role),
+                  archived_failed_steps=[s.spec.step_id for s in self.archived_failures])
 
 
 def planned_workflow(base_class, evidence, prompt, trace, state):
@@ -184,6 +269,12 @@ def planned_workflow(base_class, evidence, prompt, trace, state):
             super().__init__(evidence, prompt, trace)
             self.plan = PlanExecutor(state, self, trace)
             self.before = None
+
+        def revise_if_needed(self, *, remaining_reads, remaining_steps):
+            raw = super()._options()
+            self.plan.prepare(raw)
+            return self.plan.revise(raw, remaining_reads=remaining_reads,
+                                    remaining_steps=remaining_steps)
 
         def _options(self):
             raw = super()._options()

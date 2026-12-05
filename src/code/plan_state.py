@@ -192,6 +192,50 @@ class PlanState:
         self._steps[step_id] = updated
         return updated
 
+    def replace_failed(self, step_id: str, replacement: StepSpec,
+                       *, allowed_tools: Iterable[str]) -> PlanState:
+        """Return a validated successor plan, preserving completed state.
+
+        Failed work stays in the previous plan/trace. The replacement must
+        retain the tool allowlist and prerequisites, and use a fresh ID.
+        Only untouched downstream objectives may have dependencies rewired.
+        """
+        old = self.get(step_id)
+        if old.status is not StepStatus.FAILED:
+            raise PlanError("Only a failed objective may be replaced")
+        if replacement.step_id in self._steps:
+            raise PlanError("Replacement requires a fresh ID")
+        if (set(replacement.tools) != set(old.spec.tools)
+                or replacement.dependencies != old.spec.dependencies
+                or replacement.completion != old.spec.completion):
+            raise PlanError("Revision must preserve tools, prerequisites and completion criterion")
+        specs = []
+        retained = {}
+        for item in self.steps:
+            spec = item.spec
+            if spec.step_id == step_id:
+                specs.append(replacement)
+                continue
+            if step_id in spec.dependencies:
+                if item.status is not StepStatus.PENDING or item.attempts:
+                    raise PlanError("Cannot rewire a previously executed objective")
+                spec = replace(spec, dependencies=tuple(
+                    replacement.step_id if dep == step_id else dep
+                    for dep in spec.dependencies), inputs=re.sub(
+                        r"(?<![a-zA-Z0-9_])" + re.escape(step_id) + r"(?![a-zA-Z0-9_])",
+                        replacement.step_id, spec.inputs))
+            specs.append(spec)
+            retained[spec.step_id] = replace(item, spec=spec)
+        markdown = "\n".join(
+            f"{n}. [ ] {spec.step_id} | {spec.description} | "
+            f"tools={','.join(spec.tools)} | input={spec.inputs} | done={spec.completion} | "
+            f"requires={','.join(spec.dependencies) or '-'}"
+            for n, spec in enumerate(specs, 1))
+        successor = PlanState(markdown, allowed_tools=allowed_tools)
+        for key, item in retained.items():
+            successor._steps[key] = item
+        return successor
+
     def render(self) -> str:
         """Render authoritative statuses. Never insert raw provider evidence."""
         lines = []

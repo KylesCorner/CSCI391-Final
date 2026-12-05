@@ -252,10 +252,10 @@ class EncoreAgent:
         workflow = HistoryWorkflow(history_evidence, prompt, self.trace) if history_evidence else None
         if workflow and self.planning:
             from planner import Planner, PlannerError
-            from plan_executor import contract, validate_contract, planned_workflow
+            from plan_executor import contract, validate_contract, planned_workflow, MAX_REVISIONS
             personalized = history_evidence.preferences is not None
             self.trace.emit("plan_config", enabled=True, scope="on_this_day_composites",
-                            max_generation_attempts=2)
+                            max_generation_attempts=2, max_revisions=MAX_REVISIONS)
             try:
                 state = Planner(self.local, trace=self.trace).create(
                     prompt, [*specs, {"name": "final_answer", "description": "Return verified evidence or a limitation"}],
@@ -295,6 +295,11 @@ class EncoreAgent:
 
         def chat(history, *, tools):
             if composites:
+                if self.planning and workflow:
+                    # Revision is permitted only between logical actions. Reserve
+                    # one step and one tool call for deterministic finalization.
+                    workflow.revise_if_needed(remaining_reads=composites.remaining_reads,
+                                              remaining_steps=max(0, self.max_steps-composites.steps-1))
                 return composites.chat(model_chat, history, tools)
             return workflow.chat(model_chat, history, tools) if workflow else model_chat(history, tools=tools)
 
