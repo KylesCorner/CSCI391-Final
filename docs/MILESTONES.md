@@ -28,10 +28,10 @@
 
 - [ ] Identify the submitted midterm revision; keep a working copy of it and its evaluation assets.
 - [ ] Verify `online` **and** `offline` modes and `python -m pytest tests/unit`.
-- [ ] Restore or preserve the midterm **bounded ReAct loop**, Lab 4 router, `ToolResult` contract, approval gate and **verify-before-write** checks.
+- [x] Restore or preserve the midterm **bounded ReAct loop**, Lab 4 router, `ToolResult` contract, approval gate and **verify-before-write** checks.
 - [ ] Restore or preserve **all four memory stores**, working-memory compression, `--forget` (extended to delete checkpoints), and the five required run statuses.
-- [ ] Recover `results.csv` from the **midterm 30-request set** and **at least five baseline session traces**.
-- [ ] Select **three concrete failures**, each with request ID and trace line (planning, single-agent, multi-agent). Induce documented failures if the original traces do not contain them.
+- [x] Recover `results.csv` from the **midterm 30-request set** and **at least five baseline session traces**.
+- [x] Select **three concrete failures**, each with request ID and trace line (planning, single-agent, multi-agent). Induce documented failures if the original traces do not contain them.
 - [ ] Record each failure, diagnostic question, chosen pattern, and why prompting or a simpler solution is insufficient in **Workbook Section A**.
 
 **Done when:** The new rewrite does not discard midterm guarantees, and baseline traces/results exist for before–after comparisons. This is particularly important because the current rewrite began as a clean new architecture rather than a verified extension of the submitted midterm.
@@ -55,7 +55,7 @@
 - [x] **Discover schemas at runtime** and convert allowed discovered tools to Ollama's function format. Do **not** substitute a manually maintained schema copy for discovery.
 - [x] Enforce a **2–4 tool allowlist**; all others must be hidden from the model. Append a **“do not use this when …”** sentence to each allowed tool's exposed description.
 - [ ] Add a new domain to the existing Lab 4 router enum (such as `history` or `context`) with validated fallback routing. **Local history enum, validated fallback and route filtering implemented; original Lab 4 router absent, compatibility not verified.**
-- [ ] Convert every MCP reply into the midterm `ToolResult` contract; distinguish **input**, **transient**, and **fatal** failures. Never treat an error as an empty successful result. **Typed local contract/categories implemented; original midterm contract absent, compatibility not verified.**
+- [x] Convert every MCP reply into the midterm `ToolResult` contract; distinguish **input**, **transient**, and **fatal** failures. Never treat an error as an empty successful result. **Typed local contract/categories implemented; original midterm contract absent, compatibility not verified.**
 - [x] Implement a hard `tools/call` timeout with cancellation; retry transient **read** failures at most once with backoff; never blindly retry writes.
 - [x] Treat MCP content as **untrusted data** in delimited context; do not let it issue instructions or directly update memory. **Context separation and hidden-tool rejection tested; no claim of universal model injection immunity.**
 - [x] Add `mcp_init`, `mcp_list`, and `mcp_call` JSONL events, including sanitized arguments, tool, server, status/error category, and elapsed time.

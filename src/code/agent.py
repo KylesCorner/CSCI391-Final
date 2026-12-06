@@ -23,6 +23,7 @@ from history_evidence import (HistoryEvidence, is_history_recording_request, req
 from history_workflow import HistoryWorkflow, TOOLS as HISTORY_TOOLS
 from history_composites import HistoryComposites, expand_history_log
 from validator import FinalAnswerValidator, collect_evidence
+from procedural_memory import load_prompts
 from history_preferences import HistoryPreferences, requested_personalization, TOOL as PREFERENCE_TOOL, GENRE_TOOL
 
 SYSTEM_PROMPT = """You are Encore, a precise music discovery and research agent.
@@ -109,6 +110,7 @@ class EncoreAgent:
         self.music = music if music is not None else MusicTools(self.brainz)
         self.approve = approve
         self.trace = Trace()
+        self.procedural_prompts = load_prompts(system=SYSTEM_PROMPT, history=HISTORY_PROMPT, cloud=CLOUD_PROMPT)
         self.router = router if router is not None else ToolRouter(
             classifier=lambda prompt: self.local.generate(prompt),
         )
@@ -174,7 +176,7 @@ class EncoreAgent:
         return self.cloud.generate(
             f"User request:\n{prompt}\n\nReasoning task:\n{question}"
             f"\n\nTool evidence:\n{untrusted_context(serialized)}",
-            system=CLOUD_PROMPT,
+            system=self.procedural_prompts["cloud"].text,
         )
 
     def ask(
@@ -186,6 +188,8 @@ class EncoreAgent:
         if deep and not allow_cloud:
             raise ValueError("--deep and --local-only cannot be combined")
 
+        self.trace.emit("procedural_memory", prompts={kind: prompt.provenance()
+                        for kind, prompt in self.procedural_prompts.items()})
         history_evidence = None
         if is_history_recording_request(prompt):
             try:
@@ -243,9 +247,9 @@ class EncoreAgent:
             specs = [spec for spec in specs if spec['name'] != 'verify_recordings']
         self.trace.emit("tools_available", tools=[spec["name"] for spec in specs] + ["final_answer"],
                         model=getattr(self.local, "model", "injected"))
-        system = SYSTEM_PROMPT
+        system = self.procedural_prompts["system"].text
         if history_evidence:
-            system += ("\n" + HISTORY_PROMPT + f"\nRequested calendar date: month={history_evidence.month}, "
+            system += ("\n" + self.procedural_prompts["history"].text + f"\nRequested calendar date: month={history_evidence.month}, "
                        f"day={history_evidence.day}.\n")
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": system},
