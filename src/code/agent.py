@@ -185,8 +185,10 @@ class EncoreAgent:
     ) -> AgentResult:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt cannot be empty")
+        if getattr(self, "runtime_mode", "online") == "offline":
+            allow_cloud = False
         if deep and not allow_cloud:
-            raise ValueError("--deep and --local-only cannot be combined")
+            raise ValueError("Deep cloud synthesis requires cloud-enabled online execution")
 
         self.trace.emit("procedural_memory", prompts={kind: prompt.provenance()
                         for kind, prompt in self.procedural_prompts.items()})
@@ -248,6 +250,8 @@ class EncoreAgent:
         self.trace.emit("tools_available", tools=[spec["name"] for spec in specs] + ["final_answer"],
                         model=getattr(self.local, "model", "injected"))
         system = self.procedural_prompts["system"].text
+        if getattr(self, "runtime_mode", "online") == "offline":
+            system += "\nOFFLINE: all provider results are synthetic fixtures, not actual catalog or user facts. Label them accordingly. Writes and cloud consultation are unavailable. Do not claim live verification.\n"
         if history_evidence:
             system += ("\n" + self.procedural_prompts["history"].text + f"\nRequested calendar date: month={history_evidence.month}, "
                        f"day={history_evidence.day}.\n")
@@ -488,7 +492,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Encore music agent")
     parser.add_argument("prompt", nargs="*", help="Music research request")
     parser.add_argument("--deep", action="store_true", help="Force cloud synthesis")
-    parser.add_argument("--local-only", action="store_true", help="Disable OpenAI")
+    parser.add_argument("--local-only", action="store_true", help="Disable OpenAI (does not disable provider network access)")
+    parser.add_argument("--mode", choices=["online", "offline"], default="online",
+                        help="Live providers (default) or synthetic offline fixtures")
+    parser.add_argument("--offline-model", choices=["scripted", "ollama"], default=None,
+                        help="Offline inference: scripted fixture (default) or numeric loopback Ollama")
     parser.add_argument("--debug", action="store_true", help="Print tool calls")
     parser.add_argument("--history-composites", action="store_true", help="Enable bounded historical composite reads (experimental)")
     parser.add_argument("--planning", action="store_true", help="Enable experimental On This Day Plan-and-Execute")
@@ -505,8 +513,22 @@ def main() -> None:
         handler.setFormatter(logging.Formatter('%(message)s'))
         logger.addHandler(handler)
         logger.propagate = False
-    if args.deep and args.local_only:
-        parser.error("--deep cannot be combined with --local-only")
+    if args.offline_model is not None and args.mode != "offline":
+        parser.error("--offline-model requires --mode offline")
+    if args.deep and (args.local_only or args.mode == "offline"):
+        parser.error("--deep cannot be combined with --local-only or --mode offline")
+    if args.mode == "offline" and (args.offline_model or "scripted") == "scripted" and args.planning and "planning" not in args.disable:
+        parser.error("Scripted offline inference does not support planning; use --offline-model ollama or disable planning")
+    if args.mode == "offline":
+        from runtime_modes import loopback_url
+        import os
+        if args.offline_model == "ollama":
+            try:
+                loopback_url(os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434"))
+            except ValueError as exc:
+                parser.error(str(exc))
+        print("OFFLINE: synthetic fixtures only; no live music data or account writes.", file=sys.stderr)
+    allow_cloud = args.mode == "online" and not args.local_only
     if not args.prompt and not args.interactive:
         parser.error("Provide a prompt or use --interactive")
 
@@ -557,12 +579,14 @@ def main() -> None:
         except (EOFError, KeyboardInterrupt):
             return False
 
-    with EncoreAgent(max_steps=args.max_steps, max_tool_calls=args.max_tool_calls,
-                     approve=approve, history_composites=args.history_composites, planning=planning,
-                     validator="validator" not in args.disable) as agent:
+    from runtime_modes import runtime_agent
+    with runtime_agent(EncoreAgent, mode=args.mode, offline_model=args.offline_model or "scripted",
+                       max_steps=args.max_steps, max_tool_calls=args.max_tool_calls,
+                       approve=approve, history_composites=args.history_composites, planning=planning,
+                       validator="validator" not in args.disable) as agent:
         if args.prompt:
             prompt = " ".join(args.prompt)
-            display(agent.ask(prompt, deep=args.deep, allow_cloud=not args.local_only), prompt)
+            display(agent.ask(prompt, deep=args.deep, allow_cloud=allow_cloud), prompt)
         while args.interactive:
             try:
                 prompt = input("You (/exit or /clear): ").strip()
@@ -574,7 +598,7 @@ def main() -> None:
                 agent.clear_conversation()
                 continue
             if prompt:
-                display(agent.ask(prompt, deep=args.deep, allow_cloud=not args.local_only), prompt)
+                display(agent.ask(prompt, deep=args.deep, allow_cloud=allow_cloud), prompt)
 
 
 if __name__ == "__main__":

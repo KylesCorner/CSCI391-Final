@@ -26,8 +26,8 @@
 
 **Priority:** Critical prerequisite · **Rubric:** contributes to remaining baseline requirements and all comparisons.
 
-- [ ] Identify the submitted midterm revision; keep a working copy of it and its evaluation assets.
-- [ ] Verify `online` **and** `offline` modes and `python -m pytest tests/unit`.
+- [x] Identify the submitted midterm revision; keep a working copy of it and its evaluation assets.
+- [x] Verify `online` **and** `offline` modes and `python -m pytest tests/unit`.
 - [x] Restore or preserve the midterm **bounded ReAct loop**, Lab 4 router, `ToolResult` contract, approval gate and **verify-before-write** checks.
 - [ ] Restore or preserve **all four memory stores**, working-memory compression, `--forget` (extended to delete checkpoints), and the five required run statuses.
 - [x] Recover `results.csv` from the **midterm 30-request set** and **at least five baseline session traces**.
