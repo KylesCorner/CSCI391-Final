@@ -691,6 +691,12 @@ class EncoreAgent:
         self._history.clear()
         self.session_context = SessionContext()
 
+    def clear_after_forget(self) -> None:
+        """Reset conversation and transient write-verification state after a commit."""
+        self.clear_conversation()
+        self.last_episodic_status = None
+        self.music.verified_recordings.clear()
+
 
 def main() -> None:
     import os
@@ -698,7 +704,20 @@ def main() -> None:
     from cli import build_parser, resolve_features
     load_dotenv()
     parser = build_parser()
-    args = resolve_features(parser, parser.parse_args(), os.environ)
+    args = parser.parse_args()
+    from memory_admin import DEFAULT_PATH, MemoryAdminError, configured_user, run_admin
+    if args.forget or args.memory:
+        if args.mode != "online" or args.offline_model is not None or args.prompt or args.interactive or args.deep:
+            parser.error("--forget/--memory are standalone local operations; do not combine with prompts, interactive, deep or offline mode")
+        try:
+            user_id = configured_user(os.environ)
+        except MemoryAdminError as exc:
+            parser.error(str(exc))
+        if not run_admin(DEFAULT_PATH, user_id, forget=args.forget,
+                         json_output=args.json, trace=Trace() if args.forget else None):
+            raise SystemExit(1)
+        return
+    args = resolve_features(parser, args, os.environ)
     try:
         working_memory = CompressionConfig(enabled=args.working_memory,
                                            threshold=args.compression_threshold, keep_recent=args.compression_keep_recent)
@@ -790,13 +809,22 @@ def main() -> None:
             display(agent.ask(prompt, deep=args.deep, allow_cloud=allow_cloud), prompt)
         while args.interactive:
             try:
-                prompt = input("You (/exit or /clear): ").strip()
+                prompt = input("You (/exit, /clear, /memory, /forget): ").strip()
             except (EOFError, KeyboardInterrupt):
                 break
             if prompt == "/exit":
                 break
             if prompt == "/clear":
                 agent.clear_conversation()
+                continue
+            if prompt in {"/memory", "/forget"}:
+                if args.mode == "offline":
+                    print("Memory administration is unavailable in isolated offline mode.", file=sys.stderr)
+                    continue
+                run_admin(agent.music.memory_path, agent.music.user_id,
+                          forget=prompt == "/forget", json_output=args.json,
+                          clear_session=agent.clear_after_forget if prompt == "/forget" else None,
+                          trace=agent.trace if prompt == "/forget" else None)
                 continue
             if prompt:
                 display(agent.ask(prompt, deep=args.deep, allow_cloud=allow_cloud), prompt)

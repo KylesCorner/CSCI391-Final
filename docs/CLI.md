@@ -17,3 +17,22 @@ Online defaults may write user-scoped episodic summaries to SQLite and send sele
 Compression threshold defaults to 0.70 and recent message count to 6. Use `--compression-threshold` and `--compression-keep-recent` to tune them. `--max-steps` and `--max-tool-calls` retain their defaults of 12 and 16. `--json` emits structured final answers. `/clear` resets in-process conversation state, not persistent memory.
 
 For historical comparisons explicitly disable components absent in the baseline. Old positive flags no longer define an exclusive feature set.
+
+## Local memory administration
+
+```bash
+uv run python src/code/agent.py --memory
+uv run python src/code/agent.py --forget
+uv run python src/code/agent.py --memory --json
+```
+
+`--memory` inspects persistent recall counts and `--forget` previews and deletes
+user-scoped local recall memory after explicit `yes`. Both are standalone commands
+and bypass agent initialization and all inference/provider calls. Identity is
+`ENCORE_USER_ID`, falling back to `LISTENBRAINZ_USER`. In interactive mode use
+`/memory` or `/forget`; successful `/forget` also clears the conversation, session
+policy/evidence and transient recording verification cache. `/clear` only resets
+the conversation. Administration is unavailable in offline mode. Other users,
+shared knowledge, remote data and the local playlist safety ledger are preserved.
+Logs, backups and unregistered checkpoint files are not erased. See
+[MEMORY_DELETION.md](MEMORY_DELETION.md) for the full scope and limitations.

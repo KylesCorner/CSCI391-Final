@@ -4,6 +4,9 @@ import argparse
 def build_parser():
     parser = argparse.ArgumentParser(description="Encore music agent")
     parser.add_argument("prompt", nargs="*", help="Music research request")
+    admin = parser.add_mutually_exclusive_group()
+    admin.add_argument("--forget", action="store_true", help="Delete configured user's local recall memory after confirmation; no inference")
+    admin.add_argument("--memory", action="store_true", help="Show configured user's local memory counts; no inference")
     parser.add_argument("--deep", action="store_true", help="Force cloud synthesis")
     parser.add_argument("--local-only", action="store_true", help="Disable OpenAI (does not disable provider network access)")
     parser.add_argument("--mode", choices=["online", "offline"], default="online",

@@ -151,9 +151,12 @@ queries and final answers; inspect traces before sharing.
 SQLite is plaintext. Keep the local memory directory private and outside version
 control. New episode database files created by the episodic store use mode 0600 on
 POSIX; existing database permissions are not changed. `EpisodicStore.delete_user()`
-performs scoped logical deletion of episodes only. Full `--forget`, other stores,
-checkpoints, trace deletion, and physical erasure policies are Milestone 0F and are
-not claimed complete. Existing SQLite tables and remote playlists are untouched.
+performs scoped logical deletion of episodes only. Milestone 0F adds `--forget`
+and `/forget` to delete the configured user's episode rows (including vectors and
+quarantined episodes), preferences and legacy recall entries together. The local
+playlist creation ledger, other users and remote playlists are preserved. See
+[MEMORY_DELETION.md](MEMORY_DELETION.md) for confirmation, limitations and future
+checkpoint integration. Old traces, backups and physical copies are not erased.
 
 Offline mode strips injected persistent episodic services and continues to use the
 isolated synthetic runtime. The new tests require no live Ollama or provider server.
@@ -182,4 +185,5 @@ fixtures, not evidence of live semantic retrieval accuracy.
 - [x] Standalone tests passed.
 - [ ] Full-agent integration and regression suite passed in the target checkout.
 - [ ] Live independent-session write and successful recall demonstrated.
-- [ ] Full deletion/checkpoint lifecycle (Milestone 0F).
+- [x] Local transactional recall deletion implemented (Milestone 0F).
+- [ ] Full-checkout/live deletion acceptance and future checkpoint-store integration.
