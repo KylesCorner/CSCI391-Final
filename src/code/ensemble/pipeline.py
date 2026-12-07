@@ -15,9 +15,8 @@ ALLOWED = {
     "research": frozenset({"wikipedia_music_on_this_day", "wikipedia_summary"}),
     "matching": frozenset({"musicbrainz_search_artists", "musicbrainz_get_artist_recordings",
                            "musicbrainz_lookup_recording", "verify_recordings"}),
-    # Exact read-tool allowlist will expand only after auditing the existing
-    # configured-account preference adapter in Milestone 6B.
-    "curation": frozenset(),
+    # Configured-account statistics only; no arbitrary user or write tools.
+    "curation": frozenset({"listenbrainz_top_artists"}),
 }
 
 
