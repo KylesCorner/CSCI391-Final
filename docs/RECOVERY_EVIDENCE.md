@@ -1,0 +1,28 @@
+# Milestone 0I-D — Recovery semantics and recent-history evidence enforcement
+
+## Motivation
+
+The 0H baseline failed B03 (five swing jazz recordings not played in the last seven days). A subsequent standalone diagnostic also demonstrated that a successful recent-listens read could remain low-confidence after a failed username lookup. Milestones 0I-A through 0I-C added missing capabilities, but a successful tool call alone does not prove a previously failed constraint is satisfied.
+
+## Turn-local recovery ledger
+
+`RecoveryEvidence` tracks unresolved failures inside the existing ReAct loop. Recovery is permitted only for explicitly allowlisted read tools, a typed transient read error followed by a fresh successful read with identical effective arguments, or the narrow reserved `LISTENBRAINZ_USER` sentinel / HTTP 404 case followed by an explicit configured-account read. Explicit third-party accounts remain distinct; omission and the reserved sentinel normalize to the configured account. User-specific successful results must identify the expected account. Cached results, missing data, unavailable statistics and truncated responses cannot clear a pending error. Input, fatal and other resource errors remain sticky; an unrelated successful read never clears them. A repaired final-answer schema continues to follow existing executor rules. The model's own low confidence or non-answer status is never upgraded. Existing action budgets, approval rules, uncertain-write termination and repeated-action detection remain intact. A genuinely recovered single-action read counts as progress even on the third repeated attempt. No automatic extra retries or model calls are introduced. `confidence_recovery` trace events contain only the tool name, number of resolved failures, reason codes and whether other errors remain unresolved. Raw arguments are not logged in the new events.
+
+## Seven-day recommendation gate
+
+For explicit own-account seven-day negative listening requests involving recordings/tracks/songs, the agent restricts the turn to read-only catalog and exclusion tools. This is a bounded read-only selection workflow, not a playlist creation or modification workflow. Cloud synthesis is not used for the scoped turn. Candidate generation remains model-selected. The prompt instructs the model to verify the exact recording identities, call `listenbrainz_check_recent_recordings`, and select the desired MBIDs or recording URLs in `final_answer.sources`. A plain-text answer without source IDs cannot be certified. The scope detector uses ordinary string and token operations, not regular expressions. It is conservative and not a general natural-language constraint parser. A count omitted by the user defaults to five; final output is capped at 25 items and larger requests are explicitly incomplete.
+
+The mandatory gate executes after optional generative validation and before conversational and episodic persistence. It is not disabled by `--disable validator`. It joins successful current-turn verification (`verify_recordings` or `musicbrainz_lookup_recording`) to subsequent successful history checks. For each selected ID, eligibility requires matching canonical title and artist, matching configured username, a complete window of exactly seven days, and an unambiguous `not_found_in_scrobbles` outcome. Later failed or conflicting checks invalidate earlier certificates. Search hits alone are insufficient. History checks are not served from the general ReAct cache. No prior-turn evidence is used. Final rendering uses only certified selected records and canonical MusicBrainz recording URLs, not the model's free-form draft. Partial output or no eligible selection remains low-confidence; full selection is at most medium confidence because scrobbles do not establish actual playback and genre/taste suitability is not mechanically certified. Executor policy/budget/stuck outcomes are preserved. This gate does not independently prove user preference fit or genre labels, and does not authorize writes. Trace event `recent_exclusion_gate` records counts and pass/partial status, without usernames or listening history. Existing validator pass/fail is a separate measurement from this mandatory gate.
+
+## Verification
+
+Run `uv run pytest -q tests/test_recovery_and_exclusion.py tests/unit/test_react_loop.py`, followed by `uv run pytest -q`. The local isolated reconstruction passed 49 new tests and 28 existing ReAct tests. The production module dependencies for full-agent execution are not all present in that reconstruction, so the complete repository suite and live acceptance must run in the actual checkout. Tests use synthetic evidence and no network. Direct imports of `re` and `regex` are prohibited in the changed production modules; the unchanged legacy repository is outside the scope of this increment.
+
+Live acceptance:
+
+```bash
+uv run python src/code/agent.py --local-only --debug \
+    "Find five swing jazz recordings that I have not played in the last seven days."
+```
+
+Repeat with `--disable validator` to confirm the independent evidence gate remains active. In both runs inspect successful `verify_recordings`/`musicbrainz_lookup_recording` calls, `listenbrainz_check_recent_recordings` and the `recent_exclusion_gate` trace. A low-confidence partial response is appropriate if no complete history evidence is available. No provider failure is fabricated to force confidence recovery in a live account; the new offline regression tests exercise that branch. Do not reuse the 0H evaluation output directory after modifying source. Corrective evaluation is milestone 0I-E; retain the frozen v1 results and measure v2 separately.
