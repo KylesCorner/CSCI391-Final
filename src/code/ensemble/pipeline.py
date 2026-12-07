@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from time import monotonic
 from typing import Any, Protocol
 
 from pydantic import BaseModel, ValidationError
@@ -55,6 +56,7 @@ class Pipeline:
         if not {"research", "matching"} <= agents.keys() or not agents.keys() <= set(STAGES):
             raise ValueError("research and matching agents are required")
         self.store, self.registry, self.agents, self.trace = store, registry, agents, trace
+        self.tool_log = []
 
     def _emit(self, event, run_id, stage, **fields):
         # Intentionally no request, tool arguments, message body, scope, or exceptions.
@@ -117,22 +119,39 @@ class Pipeline:
                 raise PolicyViolation("stage tool not allowed")
             if not self.registry.metadata(action.tool).read_only:
                 raise PolicyViolation("write-capable tool prohibited")
+            self.store.charge_tool(scope, req.run_id)
             self._emit("agent_step", req.run_id, stage, phase="act", tool=action.tool)
+            started = monotonic()
             observation = self.registry.execute_tool(action.tool, action.arguments)
+            # Keep only ephemeral observation logs; listening data never goes to a model or trace.
+            private = action.tool.startswith("listenbrainz_")
+            logged = {"ok": observation.get("ok") is True}
+            if not logged["ok"]:
+                logged["error_category"] = observation.get("error_category", "fatal")
+            self.tool_log.append({"tool": action.tool, "arguments": {} if private else dict(action.arguments),
+                                  "result": logged})
+            self._emit("tool_call", req.run_id, stage, tool=action.tool,
+                       status="ok" if logged["ok"] else "error", elapsed_ms=round((monotonic()-started)*1000,3))
             agent.observe(state, action, observation)
             self._emit("agent_step", req.run_id, stage, phase="observe", tool=action.tool)
 
-    def start(self, scope, request: Request, *, max_steps=25):
+    def start(self, scope, request: Request, *, max_steps=25, max_tool_calls=None, account_binding=None, on_started=None):
         with self.store.exclusive():
             request = Request.model_validate_json(request.model_dump_json())
-            self.store.create(scope, request, max_steps)
+            self.store.create(scope, request, max_steps, max_tool_calls=max_tool_calls, account_binding=account_binding)
+            if on_started is not None:
+                on_started(request.run_id)
             return self._run(scope, request.run_id, resumed=False)
 
-    def resume(self, scope, run_id):
+    def resume(self, scope, run_id, *, account_binding=None):
         with self.store.exclusive():
+            _, _, binding = self.store.run_settings(scope, run_id)
+            if binding != account_binding:
+                raise CheckpointError("configured account or run configuration changed")
             return self._run(scope, run_id, resumed=True)
 
     def _run(self, scope, run_id, *, resumed):
+        self.tool_log.clear()
         req, _, _ = self.store.load(scope, run_id)
         saved = self.store.stages(scope, run_id)
         messages = {}
@@ -140,7 +159,8 @@ class Pipeline:
 
         def result(status, error_stage=None):
             _, _, steps = self.store.load(scope, run_id)
-            self._emit("pipeline_outcome", run_id, error_stage or "supervisor", status=status, steps=steps)
+            self._emit("pipeline_outcome", run_id, error_stage or "supervisor", status=status, steps=steps,
+                       tool_calls=self.store.run_settings(scope, run_id)[1])
             return PipelineResult(run_id, status, steps, tuple(messages), dict(messages), error_stage)
 
         if resumed:

@@ -45,6 +45,13 @@ class _Selector:
     def emit(self, run_id, event, **fields):
         self.trace.emit(event, run_id=run_id, agent=self.stage, stage=self.stage, **fields)
 
+    def model_metrics(self, run_id, started, status):
+        self.emit(run_id, 'llm_call', provider='ollama', purpose='specialist_action', status=status,
+                  elapsed_ms=round((monotonic()-started)*1000, 3))
+        metrics = getattr(self.model, 'last_metrics', {})
+        if isinstance(metrics, dict) and metrics:
+            self.emit(run_id, 'ollama_metrics', **{k:v for k,v in metrics.items() if type(v) in (int,float)})
+
     def choose(self, request, options):
         if not options:
             return None
@@ -72,11 +79,13 @@ class _Selector:
                 if isinstance(args, dict):
                     chosen = next(((n, a) for n, a in available if _key(n, a) == _key(fn.get('name'), args)), None)
                     if chosen is not None:
+                        self.model_metrics(request.run_id, started, 'ok')
                         self.emit(request.run_id, 'agent_model_call', status='accepted',
                                   elapsed_ms=round((monotonic()-started)*1000, 3))
                         return Action(tool=chosen[0], arguments=chosen[1])
         except Exception as exc:
             reason = type(exc).__name__
+        self.model_metrics(request.run_id, started, 'fallback')
         self.emit(request.run_id, 'agent_model_call', status='fallback', reason=reason,
                   elapsed_ms=round((monotonic()-started)*1000, 3))
         return Action(tool=available[0][0], arguments=available[0][1])
