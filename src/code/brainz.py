@@ -9,16 +9,46 @@ import time
 from pathlib import Path
 from typing import Any
 from uuid import UUID
+from urllib.parse import quote
 
 import httpx
 from dotenv import load_dotenv
 from tool_result import ToolFailure, failure, request_failure
-from provider_retry import RetryCooldown, RetryPolicy, read_json
+from provider_retry import RetryCooldown, RetryPolicy, NoContent, read_json
+from listening_history import CANDIDATE_SCHEMA, check_candidates
+from discovery import artist_relationships, recommendation_rows
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 _MB_LOCK = threading.Lock()
 _MB_NEXT = 0.0
+
+STATISTICS_RANGES = ("this_week", "this_month", "this_year", "week", "month", "quarter", "year", "half_yearly", "all_time")
+
+
+def _statistics_range(value):
+    if value not in STATISTICS_RANGES:
+        raise ValueError("time_range must be one of: " + ", ".join(STATISTICS_RANGES))
+    return value
+
+
+def _artist_stats(result, count, time_range):
+    if isinstance(result, NoContent):
+        return {"time_range": time_range, "available": False, "artists": [],
+                "warning": "Statistics have not been calculated by ListenBrainz."}
+    payload = _lb_payload(result)
+    rows = payload.get("artists")
+    if (not isinstance(rows, list) or len(rows) > count or
+            ("range" in payload and payload["range"] != time_range) or any(
+                not isinstance(row, dict) or not isinstance(row.get("artist_name"), str)
+                or not row["artist_name"].strip() or type(row.get("listen_count")) is not int
+                or row["listen_count"] < 0 for row in rows)):
+        raise ToolFailure("ListenBrainz returned invalid artist statistics", "fatal")
+    return {"time_range": time_range, "available": True,
+            "artists": [{k: row[k] for k in ("artist_name", "artist_mbid", "listen_count") if k in row} for row in rows],
+            **{k: payload[k] for k in ("from_ts", "to_ts", "last_updated", "total_artist_count")
+               if type(payload.get(k)) is int}}
+
 
 # Provider-neutral specifications used by the agent.
 _TOOL_SPECS = [
@@ -26,11 +56,15 @@ _TOOL_SPECS = [
     ("musicbrainz_search_recordings", "Broad discovery search. A bare query searches recording TITLES, not performers. Do not use this for recordings BY a named artist; resolve the artist MBID and use musicbrainz_get_artist_recordings.", {"query": "string", "limit": "integer"}, ["query"]),
     ("musicbrainz_get_artist_recordings", "Find recordings BY a resolved artist MBID, checking recording artist credits. Use after musicbrainz_search_artists when the user names an artist but no song title. Returns distinct MBIDs and song titles; do not use for an exact title search or claim these are ranked top tracks.", {"artist_mbid": "string", "limit": "integer"}, ["artist_mbid"]),
     ("musicbrainz_find_recordings", "Find recordings matching an exact title AND a specific artist. Prefer this when both are provided.", {"title": "string", "artist": "string", "limit": "integer"}, ["title", "artist"]),
-    ("musicbrainz_lookup_artist", "Look up an artist by MusicBrainz ID (MBID).", {"mbid": "string"}, ["mbid"]),
+    ("musicbrainz_lookup_artist", "Look up an artist by MusicBrainz ID (MBID). For a dedicated artist relationship or collaboration request use musicbrainz_get_artist_relationships instead.", {"mbid": "string"}, ["mbid"]),
+    ("musicbrainz_get_artist_relationships", "Get direct artist-to-artist relationships by resolved artist MBID. Use for collaboration, band membership, and related artist questions; preserve relationship types and directions, do not infer shared recordings.", {"artist_mbid": "string", "limit": "integer"}, ["artist_mbid"]),
     ("musicbrainz_lookup_recording", "Look up a recording and its releases by MBID.", {"mbid": "string"}, ["mbid"]),
-    ("listenbrainz_recent_listens", "Retrieve a user's recent listens.", {"username": "string", "count": "integer"}, ["username"]),
-    ("listenbrainz_top_artists", "Retrieve a user's top artists.", {"username": "string", "count": "integer", "time_range": "string"}, ["username"]),
-    ("listenbrainz_recommend_recordings", "Retrieve a user's recommended recording MBIDs (not resolved titles).", {"username": "string", "count": "integer", "artist_type": "string"}, ["username"]),
+    ("listenbrainz_get_listen_count", "Get the total lifetime number of listens reported by ListenBrainz, not the number of recent rows. Omit username for the configured account.", {"username": "string"}, []),
+    ("listenbrainz_get_playing_now", "Read current playback reported by ListenBrainz. Omit username for the configured account. No reported playback does not prove the user is not listening elsewhere.", {"username": "string"}, []),
+    ("listenbrainz_recent_listens", "Retrieve up to 25 recent listens, not a lifetime count. Omit username for the configured account.", {"username": "string", "count": "integer"}, []),
+    ("listenbrainz_check_recent_recordings", "Check candidate catalog recordings against the entire bounded rolling seven-day scrobble window. Use AFTER verifying candidate recording MBIDs/title/artist; only not_found_in_scrobbles with window_complete=true is exclusion evidence. Do not guarantee actual playback absence. Omit username for own account.", {"username": "string", "candidates": "array"}, ["candidates"]),
+    ("listenbrainz_top_artists", "Retrieve a user's top artists. For this month/week/year use this_month/this_week/this_year, not month/week/year (completed periods). Stats are precomputed. Omit username for the configured account.", {"username": "string", "count": "integer", "time_range": "string"}, []),
+    ("listenbrainz_recommend_recordings", "Retrieve personalized recording candidate MBIDs in provider rank order. Then call verify_recordings to resolve titles and artists. Omit username for the configured account; omit artist_type unless specifically requested. If recommendations have not been generated, top artists from the same account can ground a separately labeled taste-based fallback; never substitute sitewide popularity.", {"username": "string", "count": "integer", "artist_type": "string"}, []),
     ("listenbrainz_sitewide_top_artists", "Retrieve sitewide top artists.", {"count": "integer", "time_range": "string"}, []),
 ]
 
@@ -43,10 +77,14 @@ def tool_definitions() -> list[dict[str, Any]]:
         "musicbrainz_get_artist_recordings": "popularity-ranked tracks or an exact title match are needed",
         "musicbrainz_find_recordings": "the user has not supplied both title and artist",
         "musicbrainz_lookup_artist": "searching an unresolved artist name",
+        "musicbrainz_get_artist_relationships": "the user wants recording identities rather than documented artist relationships",
         "musicbrainz_lookup_recording": "searching without a verified recording MBID",
-        "listenbrainz_recent_listens": "changing history or saving a playlist",
+        "listenbrainz_get_listen_count": "a time-limited count or recording-level history is needed",
+        "listenbrainz_get_playing_now": "recent historical listens are requested",
+        "listenbrainz_recent_listens": "a total lifetime listen count, current playback, or playlist change is needed",
+        "listenbrainz_check_recent_recordings": "candidate recording identities are not established or a different window is requested",
         "listenbrainz_top_artists": "recording-level listening history is needed",
-        "listenbrainz_recommend_recordings": "resolved recording titles or saved playlists are required",
+        "listenbrainz_recommend_recordings": "the task is only sitewide popularity or a specific known recording lookup",
         "listenbrainz_sitewide_top_artists": "claiming personalized recommendations",
     }
     definitions = [
@@ -67,7 +105,13 @@ def tool_definitions() -> list[dict[str, Any]]:
     for definition in definitions:
         for key, field in definition["parameters"]["properties"].items():
             if key in {"count", "limit"}:
-                field.update(minimum=1, maximum=25)
+                field.update(minimum=1, maximum=25, description="Integer from 1 to 25; do not exceed the tool bound.")
+            elif key == "username" and definition["name"].startswith("listenbrainz_"):
+                field["description"] = "Omit for own configured account; supply an actual username only for an explicitly named account."
+            elif key == "time_range":
+                field["enum"] = list(STATISTICS_RANGES)
+            elif key == "candidates":
+                field.update(CANDIDATE_SCHEMA)
             elif key == "artist_type":
                 field["enum"] = ["top", "similar", "raw"]
     return copy.deepcopy(definitions)
@@ -85,11 +129,40 @@ def _nonempty(value: str, name: str) -> str:
     return value.strip()
 
 
-def _username(value: str) -> str:
+def _username(value: str | None = None) -> str:
+    # Only the reserved variable-name sentinel and omission mean own account.
+    # Do not silently replace explicit third-party usernames.
+    if value is None or value == "LISTENBRAINZ_USER":
+        value = os.getenv("LISTENBRAINZ_USER", "").strip()
+        if not value or value == "LISTENBRAINZ_USER":
+            raise ValueError("LISTENBRAINZ_USER is not configured; supply an explicit username")
     value = _nonempty(value, "username")
-    if any(char in value for char in "/?#"):
+    token = os.getenv("LISTENBRAINZ_TOKEN", "")
+    if value in {".", ".."} or any(char in value for char in "/?#%\\") or (token and token in value):
         raise ValueError("Invalid ListenBrainz username")
     return value
+
+
+def _lb_payload(result: Any) -> dict:
+    payload = result.get("payload") if isinstance(result, dict) else None
+    if not isinstance(payload, dict):
+        raise ToolFailure("ListenBrainz returned an invalid payload", "fatal")
+    return payload
+
+
+def _listen_row(item: Any) -> dict:
+    metadata = item.get("track_metadata") if isinstance(item, dict) else None
+    if not isinstance(metadata, dict) or any(
+        not isinstance(metadata.get(k), str) or not metadata[k].strip()
+        for k in ("artist_name", "track_name")
+    ):
+        raise ToolFailure("ListenBrainz returned invalid track metadata", "fatal")
+    extra = metadata.get("additional_info") or {}
+    if not isinstance(extra, dict):
+        raise ToolFailure("ListenBrainz returned invalid additional metadata", "fatal")
+    return {"artist": metadata["artist_name"], "title": metadata["track_name"],
+            "release": metadata.get("release_name"), "listened_at": item.get("listened_at"),
+            "recording_mbid": extra.get("recording_mbid")}
 
 
 def _mbid(value: str) -> str:
@@ -127,6 +200,26 @@ def _recording(raw: dict[str, Any]) -> dict[str, Any]:
             for item in raw.get("releases", [])[:5]
         ],
     }
+
+
+def _endpoint_label(service, path):
+    # Only fixed labels enter traces; never include path segments supplied by users.
+    parts = path.strip("/").split("/")
+    if service == "MusicBrainz":
+        return {"artist": "mb_artist", "recording": "mb_recording"}.get(parts[0], "mb_other")
+    if len(parts) == 3 and parts[0] == "user":
+        return {"listens": "lb_listens", "listen-count": "lb_listen_count", "playing-now": "lb_playing_now", "fresh_releases": "lb_user_fresh_releases"}.get(parts[2], "lb_user_other")
+    if parts[:2] == ["stats", "user"] and len(parts) == 4 and parts[3] == "artists":
+        return "lb_user_artists"
+    if parts == ["stats", "sitewide", "artists"]:
+        return "lb_sitewide_artists"
+    if parts == ["explore", "fresh-releases"]:
+        return "lb_sitewide_fresh_releases"
+    if len(parts) == 5 and parts[:3] == ["cf", "recommendation", "user"] and parts[-1] == "recording":
+        return "lb_recommendations"
+    if parts == ["validate-token"]:
+        return "lb_validate_token"
+    return "lb_other"
 
 
 class BrainzTools:
@@ -181,7 +274,8 @@ class BrainzTools:
         return read_json(send, provider=service, trace=getattr(self, "retry_trace", None),
                          policy=getattr(self, "retry_policy", None), timeout_seconds=timeout_for,
                          expected_type=dict if service == "MusicBrainz" else (dict, list),
-                         cooldown=getattr(self, "retry_cooldown", None))
+                         cooldown=getattr(self, "retry_cooldown", None),
+                         endpoint=_endpoint_label(service, path))
 
     # --- MusicBrainz ---
     def musicbrainz_search_artists(self, query: str, limit: int = 5) -> dict[str, Any]:
@@ -460,6 +554,11 @@ class BrainzTools:
             "relations_truncated": len(artist.get("relations", [])) > 25,
         }
 
+    def musicbrainz_get_artist_relationships(self, artist_mbid: str, limit: int = 10) -> dict[str, Any]:
+        artist_mbid, limit = _mbid(artist_mbid), _count(limit)
+        raw = self._get("MusicBrainz", f"artist/{artist_mbid}", {"inc": "artist-rels", "fmt": "json"})
+        return artist_relationships(raw, artist_mbid, limit)
+
     def listenbrainz_post(self, path: str, payload: dict[str, Any], params=None) -> Any:
         """Shared authenticated write transport, NOT a model-visible tool.
 
@@ -482,42 +581,64 @@ class BrainzTools:
         return _recording(raw)
 
     # --- ListenBrainz ---
-    def listenbrainz_recent_listens(self, username: str, count: int = 5) -> dict[str, Any]:
+    def listenbrainz_get_listen_count(self, username: str | None = None) -> dict[str, Any]:
         username = _username(username)
-        result = self._get("ListenBrainz", f"user/{username}/listens", {"count": _count(count)})
-        listens = []
-        for item in (result.get("payload") or {}).get("listens", []):
-            metadata = item.get("track_metadata") or {}
-            extra = metadata.get("additional_info") or {}
-            listens.append({
-                "artist": metadata.get("artist_name"), "title": metadata.get("track_name"),
-                "release": metadata.get("release_name"), "listened_at": item.get("listened_at"),
-                "recording_mbid": extra.get("recording_mbid"),
-            })
-        return {"username": username, "listens": listens}
+        payload = _lb_payload(self._get("ListenBrainz", f"user/{quote(username, safe='')}/listen-count"))
+        count = payload.get("count")
+        if type(count) is not int or count < 0:
+            raise ToolFailure("ListenBrainz returned an invalid listen count", "fatal")
+        return {"username": username, "count": count, "source_url":
+                f"https://api.listenbrainz.org/1/user/{quote(username, safe='')}/listen-count"}
 
-    def listenbrainz_top_artists(self, username: str, count: int = 5, time_range: str = "all_time") -> dict[str, Any]:
+    def listenbrainz_get_playing_now(self, username: str | None = None) -> dict[str, Any]:
         username = _username(username)
-        result = self._get("ListenBrainz", f"stats/user/{username}/artists", {
-            "count": _count(count), "range": time_range,
+        path = f"user/{quote(username, safe='')}/playing-now"
+        payload = _lb_payload(self._get("ListenBrainz", path))
+        rows = payload.get("listens")
+        flag = payload.get("playing_now")
+        if not isinstance(rows, list) or len(rows) > 1 or (flag is not None and type(flag) is not bool):
+            raise ToolFailure("ListenBrainz returned invalid playback data", "fatal")
+        # Empty list is no reported playback, not proof of silence. Reject
+        # contradictory positive flag or unconfirmed nonempty playback.
+        if (not rows and flag is True) or (rows and flag is not True):
+            raise ToolFailure("ListenBrainz returned inconsistent playback data", "fatal")
+        return {"username": username, "playing_now": bool(rows),
+                "listen": _listen_row(rows[0]) if rows else None,
+                "source_url": f"https://api.listenbrainz.org/1/{path}"}
+
+    def listenbrainz_recent_listens(self, username: str | None = None, count: int = 5) -> dict[str, Any]:
+        username = _username(username)
+        result = self._get("ListenBrainz", f"user/{quote(username, safe='')}/listens", {"count": _count(count)})
+        rows = _lb_payload(result).get("listens")
+        if not isinstance(rows, list) or len(rows) > count:
+            raise ToolFailure("ListenBrainz returned invalid recent-listen data", "fatal")
+        return {"username": username, "listens": [_listen_row(item) for item in rows]}
+
+    def listenbrainz_check_recent_recordings(self, candidates: list[dict], username: str | None = None) -> dict[str, Any]:
+        username = _username(username)
+        path = f"user/{quote(username, safe='')}/listens"
+        return {"username": username, **check_candidates(lambda params: self._get("ListenBrainz", path, params), candidates)}
+
+    def listenbrainz_top_artists(self, username: str | None = None, count: int = 5, time_range: str = "all_time") -> dict[str, Any]:
+        username = _username(username)
+        result = self._get("ListenBrainz", f"stats/user/{quote(username, safe='')}/artists", {
+            "count": _count(count), "range": _statistics_range(time_range),
         })
-        payload = result.get("payload") or {}
-        return {"username": username, "time_range": time_range, "available": bool(payload), "artists": payload.get("artists", [])}
+        return {"username": username, **_artist_stats(result, count, time_range)}
 
-    def listenbrainz_recommend_recordings(self, username: str, count: int = 5, artist_type: str = "similar") -> dict[str, Any]:
-        username = _username(username)
-        if artist_type not in {"top", "similar", "raw"}:
+    def listenbrainz_recommend_recordings(self, username: str | None = None, count: int = 5, artist_type: str | None = None) -> dict[str, Any]:
+        username, count = _username(username), _count(count)
+        if artist_type is not None and artist_type not in {"top", "similar", "raw"}:
             raise ValueError("artist_type must be top, similar, or raw")
-        result = self._get("ListenBrainz", f"cf/recommendation/user/{username}/recording", {
-            "count": _count(count), "artist_type": artist_type,
-        })
-        payload = result.get("payload") or {}
-        return {"username": username, "artist_type": artist_type, "available": bool(payload), "recordings": payload.get("mbids", [])}
+        params = {"count": count}
+        if artist_type is not None:
+            params["artist_type"] = artist_type
+        result = self._get("ListenBrainz", f"cf/recommendation/user/{quote(username, safe='')}/recording", params)
+        return recommendation_rows(result, username, count, artist_type)
 
     def listenbrainz_sitewide_top_artists(self, count: int = 5, time_range: str = "all_time") -> dict[str, Any]:
-        result = self._get("ListenBrainz", "stats/sitewide/artists", {"count": _count(count), "range": time_range})
-        payload = result.get("payload") or {}
-        return {"time_range": time_range, "available": bool(payload), "artists": payload.get("artists", [])}
+        result = self._get("ListenBrainz", "stats/sitewide/artists", {"count": _count(count), "range": _statistics_range(time_range)})
+        return _artist_stats(result, count, time_range)
 
     def validate_listenbrainz_token(self) -> dict[str, Any]:
         if not os.getenv("LISTENBRAINZ_TOKEN", "").strip():

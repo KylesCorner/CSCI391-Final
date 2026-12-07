@@ -19,7 +19,9 @@ ARTIST_ID = "b7ffd2af-418f-4be2-bdd1-22f8b48613da"  # Sample valid-format MBID
 def test_tool_schemas():
     definitions = tool_definitions()
     names = [item["name"] for item in definitions]
-    assert len(names) == len(set(names)) == 10
+    assert len(names) == len(set(names)) == 14
+    assert "listenbrainz_get_listen_count" in names
+    assert "listenbrainz_get_playing_now" in names
     assert "musicbrainz_find_recordings" in names
     assert "musicbrainz_get_artist_recordings" in names
 

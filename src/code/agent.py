@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 import sys
 from typing import Any
 
@@ -12,7 +11,7 @@ from llm import LLM
 from tool_registry import ToolMetadata, ToolRegistry
 from wikipedia_tools import WikipediaTools
 from tracing import Trace, untrusted_context
-from router import Domain, ToolRouter
+from router import Domain, ToolRouter, words
 from execution import AgentResult, ExecutionLoop, LoopContext, RunStatus
 from react_loop import ReActLoop
 from music_tools import MusicTools, SPECS as MUSIC_SPECS, tool_definitions as music_definitions
@@ -315,11 +314,13 @@ class EncoreAgent:
         account_read = None
         if not history_evidence and getattr(self, "runtime_mode", "online") == "online":
             candidate = account_read_intent(prompt)
-            if candidate and candidate in {spec["name"] for spec in self.registry.tool_definitions()}:
+            if (candidate and candidate in {spec["name"] for spec in self.registry.tool_definitions()}
+                    and (not candidate.startswith("listenbrainz_")
+                         or callable(getattr(self.brainz, candidate, None)))):
                 account_read = candidate
         if account_read:
             from router import RouteDecision
-            decision = RouteDecision((Domain.LIBRARY,), reason="configured_account_read")
+            decision = RouteDecision((Domain.LISTENING if account_read.startswith("listenbrainz_") else Domain.LIBRARY,), reason="configured_account_read")
             self.trace.emit("account_read_config", tool=account_read, method="deterministic_read_only")
         elif history_evidence:
             # Exact feature detection already establishes the needed domains;
@@ -461,7 +462,7 @@ class EncoreAgent:
 
         def chat(history, *, tools):
             if account_read:
-                return account_chat(account_read, evidence, tools)
+                return account_chat(account_read, evidence, tools, prompt=prompt)
             if composites:
                 if self.planning and workflow:
                     # Revision is permitted only between logical actions. Reserve
@@ -549,7 +550,8 @@ class EncoreAgent:
             max_steps=self.max_steps, max_tool_calls=self.max_tool_calls, trace=self.trace,
             cacheable_tools=frozenset() if workflow else frozenset(spec["name"] for spec in self.registry.tool_definitions()
                 if self.registry.metadata(spec["name"]).read_only
-                and spec["name"] not in {DETAIL_TOOL, "find_playlists", ACCOUNT_TOOL}),
+                and spec["name"] not in {DETAIL_TOOL, "find_playlists", ACCOUNT_TOOL,
+                                         "listenbrainz_get_playing_now", "listenbrainz_get_listen_count"}),
             recover_tools=recover_tools,
         ))
         if history_evidence:
@@ -633,7 +635,8 @@ class EncoreAgent:
                     from dataclasses import replace
                     rendered = replace(result, sources=list(result.sources))
                     recording_request = bool(Domain.CATALOG in decision.domains and
-                        re.search(r"\b(recordings?|tracks?|songs?|mbids?)\b", prompt, re.I))
+                        set(words(prompt)).intersection({"recording", "recordings", "track", "tracks",
+                            "song", "songs", "mbid", "mbids"}))
                     checked = collect_evidence(expand_history_log(result.tool_log), history_evidence,
                                                recording_request=recording_request)
                     if not history_evidence and self.session_context.recall_evidence(

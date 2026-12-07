@@ -6,7 +6,6 @@ This is a lexical memory foundation, not the later embedding/retention pipeline.
 """
 from __future__ import annotations
 
-from datetime import date
 import json
 import os
 from pathlib import Path
@@ -16,6 +15,7 @@ from typing import Any
 from jsonschema import Draft202012Validator, ValidationError
 
 from brainz import _count, _mbid, _nonempty, _username
+from discovery import fresh_releases
 from execution import PolicyHalt
 from tool_result import ToolFailure, failure
 
@@ -40,9 +40,10 @@ SPECS = [
           {"artist_mbid": TEXT, "limit": LIMIT}, ["artist_mbid"], domain="catalog"),
     _spec("verify_recordings", "Batch-verify recording MBIDs using the existing MusicBrainz lookup. Do not use when searching unknown titles.",
           {"recording_mbids": IDS}, ["recording_mbids"], domain="catalog"),
-    _spec("get_fresh_releases", "Read recent/upcoming release groups, optionally for a user. Do not use when requesting specific recording identities.",
+    _spec("get_fresh_releases", "Read recent and upcoming releases selected for the configured ListenBrainz account. Use for new releases from artists in personal listening history; omit username for the configured account. Only set scope=sitewide when explicitly asked for global releases. Do not substitute sitewide results for personal ones. release_date is only for sitewide scope. Set future=false for past releases only; past=false for upcoming releases only. Do not use for recording identities.",
           {"username": TEXT, "days": {"type": "integer", "minimum": 1, "maximum": 90},
-           "limit": LIMIT, "release_date": TEXT}, [], domain="discovery"),
+           "limit": LIMIT, "release_date": TEXT, "scope": {"type": "string", "enum": ["personal", "sitewide"]},
+           "past": {"type": "boolean"}, "future": {"type": "boolean"}}, [], domain="discovery"),
     _spec("lb_radio", "Generate an unsaved LB Radio playlist from a prompt and easy/medium/hard mode. Do not use when saving a playlist.",
           {"prompt": TEXT, "mode": {"type": "string", "enum": ["easy", "medium", "hard"]},
            "limit": LIMIT}, ["prompt"], domain="discovery"),
@@ -189,21 +190,9 @@ class MusicTools:
                 recordings.append({**record, "total_listen_count": row.get("total_listen_count")})
         return {"recordings": recordings, "returned": len(recordings), "ranking": "ListenBrainz listen count"}
 
-    def get_fresh_releases(self, username=None, days=14, limit=5, release_date=None):
-        if type(days) is not int or not 1 <= days <= 90:
-            raise ValueError("days must be 1–90")
-        limit = _count(limit)
-        params = {"days": days, "sort": "release_date"}
-        if username:
-            path = f"user/{self._user(username)}/fresh_releases"
-            if release_date:
-                raise ValueError("release_date is only supported for sitewide releases")
-        else:
-            path = "explore/fresh-releases/"
-            params["release_date"] = date.fromisoformat(release_date).isoformat() if release_date else date.today().isoformat()
-        raw = self._get(path, params)
-        rows = raw if isinstance(raw, list) else raw.get("payload", {}).get("releases", [])
-        return {"releases": rows[:limit], "returned": min(len(rows), limit)}
+    def get_fresh_releases(self, username=None, days=14, limit=5, release_date=None, scope="personal", past=True, future=True):
+        return fresh_releases(self._get, username=username, days=days, limit=limit,
+                              release_date=release_date, scope=scope, past=past, future=future, resolve_username=_username)
 
     def lb_radio(self, prompt, mode="easy", limit=5):
         if mode not in {"easy", "medium", "hard"}:

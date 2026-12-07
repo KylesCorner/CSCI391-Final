@@ -6,11 +6,40 @@ The registry owns no clients and does not perform retries or charge tracking.
 from __future__ import annotations
 
 from copy import deepcopy
+import json
 from dataclasses import dataclass
 from typing import Any, Callable, Literal
 from tool_result import ToolFailure, failure
 from execution import PolicyHalt
 from jsonschema import Draft202012Validator, ValidationError
+
+
+def _argument_guidance(error: ValidationError, schema: dict, arguments: dict) -> str:
+    """Only describe declared schema constraints; never echo rejected values."""
+    props = schema.get("properties", {})
+    path = list(error.absolute_path)
+    field = path[0] if path and path[0] in props else None
+    rule = error.validator
+    constraint = error.validator_value
+    if rule == "required":
+        missing = [key for key in error.schema.get("required", []) if key in props and key not in arguments]
+        if missing:
+            return "Missing required field(s): " + ", ".join(missing) + "."
+    if rule == "additionalProperties":
+        return "Remove undeclared fields; allowed fields: " + (", ".join(props) or "none") + "."
+    if field:
+        if rule in {"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"}:
+            spec = props[field]
+            if "minimum" in spec and "maximum" in spec:
+                return f"{field} must be between {spec['minimum']} and {spec['maximum']} inclusive."
+            return f"{field} must satisfy {rule}={constraint}."
+        if rule == "type":
+            return f"{field} must have type {json.dumps(constraint)}."
+        if rule == "enum":
+            return f"{field} must be one of {json.dumps(constraint)}."
+        if rule in {"minItems", "maxItems", "minLength", "maxLength"}:
+            return f"{field} must satisfy {rule}={constraint}."
+    return "Correct the arguments to match the declared schema."
 
 
 @dataclass(frozen=True)
@@ -55,8 +84,9 @@ class ToolRegistry:
             return failure(name, ValueError("Tool arguments must be an object"))
         try:
             Draft202012Validator(self._tools[name][0]["parameters"]).validate(arguments)
-        except ValidationError:
-            return {"ok": False, "tool": name, "error": "Invalid arguments; check required fields, types and enums",
+        except ValidationError as exc:
+            guidance = _argument_guidance(exc, self._tools[name][0]["parameters"], arguments)
+            return {"ok": False, "tool": name, "error": "Invalid arguments; " + guidance,
                     "error_category": "input"}
         return None
 

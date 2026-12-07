@@ -12,6 +12,10 @@ import httpx
 
 from tool_result import ToolFailure, request_failure
 
+class NoContent(dict):
+    """Empty dict-compatible marker for an actual HTTP 204, not an empty JSON object."""
+
+
 RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504})
 RETRYABLE_TRANSPORT = (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)
 
@@ -76,7 +80,7 @@ def retry_after_seconds(value, now):
 
 
 def read_json(send, *, provider, trace=None, policy=None, sleep=None, now=None,
-              random_uniform=None, timeout_seconds=None, expected_type=None, cooldown=None):
+              random_uniform=None, timeout_seconds=None, expected_type=None, cooldown=None, endpoint=None):
     """Execute a GET callback. ``send`` includes any required provider rate limit.
 
     Only explicitly retryable HTTP/transport failures are retried. JSON decoding
@@ -92,7 +96,7 @@ def read_json(send, *, provider, trace=None, policy=None, sleep=None, now=None,
 
     def emit(event, **fields):
         if trace is not None:
-            trace.emit(event, provider=provider, operation="read", **fields)
+            trace.emit(event, provider=provider, operation="read", **({"endpoint": endpoint} if endpoint else {}), **fields)
 
     blocked = cooldown.remaining(provider) if cooldown is not None else None
     if blocked is not None:
@@ -108,12 +112,18 @@ def read_json(send, *, provider, trace=None, policy=None, sleep=None, now=None,
     for attempt in range(1, policy.max_attempts + 1):
         status = None
         retry_after = None
+        media = "unknown"
         try:
             response = send()
             status = response.status_code
+            # Bucket media type; never log untrusted header values or bodies.
+            header = getattr(response, "headers", {}).get("Content-Type", "")
+            content_type = header.split(";", 1)[0].strip().lower() if isinstance(header, str) else ""
+            media = ("json" if content_type == "application/json" or content_type.endswith("+json")
+                     else "html" if content_type == "text/html" else "other" if content_type else "missing")
             if not 200 <= status < 300:
                 response.raise_for_status()
-            data = {} if status == 204 else response.json()
+            data = NoContent() if status == 204 else response.json()
             if expected_type is not None and not isinstance(data, expected_type):
                 raise ValueError("Unexpected JSON response shape")
         except (httpx.HTTPError, ValueError) as exc:
@@ -129,7 +139,13 @@ def read_json(send, *, provider, trace=None, policy=None, sleep=None, now=None,
             if callable(timeout_seconds):
                 timeout = timeout_seconds(exc)
             error = request_failure(provider, "read", exc, timeout_seconds=timeout, attempt=attempt)
+            if status is not None:
+                error.details["status_code"] = status
+                error.details["response_media"] = media
+            if endpoint:
+                error.details["endpoint"] = endpoint
             emit("provider_attempt", attempt=attempt, status="error", status_code=status,
+                 response_media=media, exception_type=type(exc).__name__,
                  reason=reason, error_category=error.category)
             if not retryable or attempt == policy.max_attempts:
                 emit("provider_recovery", outcome="exhausted" if retryable else "not_retryable",
@@ -154,7 +170,7 @@ def read_json(send, *, provider, trace=None, policy=None, sleep=None, now=None,
             sleep(delay)
             waited += delay
         else:
-            emit("provider_attempt", attempt=attempt, status="ok", status_code=status)
+            emit("provider_attempt", attempt=attempt, status="ok", status_code=status, response_media=media)
             if attempt > 1:
                 emit("provider_recovery", outcome="recovered", attempts=attempt,
                      status_code=status, total_delay_s=round(waited, 3))
