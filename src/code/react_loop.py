@@ -8,6 +8,7 @@ from typing import Any
 from execution import AgentResult, LoopContext, PolicyHalt, RunStatus
 from tracing import sanitized_arguments, result_summary, untrusted_context
 from tool_result import bounded_result, failure
+from recovery_evidence import RecoveryEvidence
 
 
 FINAL_ANSWER_TOOL = {
@@ -64,6 +65,7 @@ class ReActLoop:
         repeated = 0
         calls_used = 0
         had_error = False
+        recovery_evidence = RecoveryEvidence()
         recovery_used = False
         pending_final_schema_error = False
 
@@ -152,7 +154,7 @@ class ReActLoop:
                                       RunStatus.BUDGET_EXCEEDED)
                     return finish("The model returned no answer or action.", step, RunStatus.STUCK)
                 # Compatibility with models that return text instead of final_answer.
-                low = had_error or pending_final_schema_error
+                low = had_error or recovery_evidence.unresolved or pending_final_schema_error
                 status = RunStatus.LOW_CONFIDENCE if low else RunStatus.ANSWERED
                 return finish(content, step, status, "low" if low else "medium")
 
@@ -204,7 +206,7 @@ class ReActLoop:
                                      method="missing_status_default" if repaired else "corrected_call")
                             pending_final_schema_error = False
                             # Models cannot declare policy/budget/stall outcomes.
-                            low = had_error or final["confidence"] == "low" or final["status"] != "answered"
+                            low = had_error or recovery_evidence.unresolved or final["confidence"] == "low" or final["status"] != "answered"
                             status = RunStatus.LOW_CONFIDENCE if low else RunStatus.ANSWERED
                             terminal = (final["answer"], status,
                                         "low" if low else final["confidence"], final["sources"])
@@ -234,7 +236,15 @@ class ReActLoop:
                     pending_final_schema_error = True
                     emit("final_schema_error", step=step)
                 else:
-                    had_error = had_error or not result["ok"]
+                    recovered = recovery_evidence.observe(name, arguments, result, cache_hit=cache_hit)
+                    if recovered:
+                        # A third identical attempt that genuinely recovered a
+                        # failed read is progress, not a repeated-action stall.
+                        if len(calls) == 1:
+                            repeated, stalled = 0, False
+                        emit("confidence_recovery", step=step, tool=name,
+                             resolved_failures=len(recovered), reasons=sorted(set(recovered)),
+                             unresolved=recovery_evidence.unresolved or had_error)
                 if not result["ok"] and (result.get("error_details") or {}).get("outcome_unknown") is True:
                     # End immediately: a model cannot retry an uncertain mutation
                     # or claim success based on ambiguous transport evidence.

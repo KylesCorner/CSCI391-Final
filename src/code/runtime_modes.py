@@ -77,10 +77,23 @@ class FixtureBrainz:
             return ok(name, RECORD)
         if name == "musicbrainz_lookup_artist" and a.get("mbid") == ARTIST_ID:
             return ok(name, ARTIST_ROW)
-        if name == "listenbrainz_recent_listens" and a.get("username") == ACCOUNT:
+        if name == "listenbrainz_get_listen_count" and a.get("username", ACCOUNT) in (ACCOUNT, "LISTENBRAINZ_USER"):
+            return ok(name, {"username": ACCOUNT, "count": 1})
+        if name == "listenbrainz_get_playing_now" and a.get("username", ACCOUNT) in (ACCOUNT, "LISTENBRAINZ_USER"):
+            return ok(name, {"username": ACCOUNT, "playing_now": False, "listen": None})
+        if name == "listenbrainz_recent_listens" and a.get("username", ACCOUNT) in (ACCOUNT, "LISTENBRAINZ_USER"):
             return ok(name, {"username": ACCOUNT, "listens": [{"artist": ARTIST, "title": TITLE,
                 "release": "Synthetic release", "listened_at": 946684800, "recording_mbid": RECORDING_ID}]})
-        if name == "listenbrainz_top_artists" and a.get("username") == ACCOUNT:
+        if name == "listenbrainz_check_recent_recordings" and a.get("username", ACCOUNT) in (ACCOUNT, "LISTENBRAINZ_USER"):
+            from listening_history import check_candidates
+            try:
+                # Explicitly synthetic: the fixture's one listen is older than the window.
+                data = check_candidates(lambda params: {"payload": {"listens": []}},
+                                        a.get("candidates"), now=946684800 + 8 * 86400)
+            except ValueError:
+                return unavailable(name, "Invalid fixture candidates", "input")
+            return ok(name, {"username": ACCOUNT, **data, "synthetic": True})
+        if name == "listenbrainz_top_artists" and a.get("username", ACCOUNT) in (ACCOUNT, "LISTENBRAINZ_USER"):
             return ok(name, {"username": ACCOUNT, "time_range": a.get("time_range", "all_time"),
                              "available": True, "artists": [{"artist_name": ARTIST, "artist_mbid": ARTIST_ID, "listen_count": 1}]})
         return unavailable(name)

@@ -118,13 +118,29 @@ def test_transient_verification_is_not_reported_as_missing(tools, monkeypatch):
 
 def test_fresh_releases_date_and_user_modes(tools):
     api, brainz = tools
-    brainz.responses["explore/fresh-releases/"] = [{"release_name": "Fixture release"}] * 4
-    assert api.get_fresh_releases(release_date="2026-11-21", limit=2)["returned"] == 2
+    release = {"release_name": "Fixture release", "artist_credit_name": "Fixture artist",
+               "release_date": "2026-11-20", "release_mbid": R1}
+    brainz.responses["explore/fresh-releases/"] = [release, release,
+        {**release, "release_mbid": R2}, {**release, "release_mbid": PLAYLIST}]
+    result = api.get_fresh_releases(scope="sitewide", release_date="2026-11-21", limit=2)
+    assert result["returned"] == 2
+    assert result["scope"] == "sitewide"
+    assert [row["release_mbid"] for row in result["releases"]] == [R1, R2]
+    assert result["truncated"]
+    assert brainz.reads[-1][0] == "explore/fresh-releases/"
     assert brainz.reads[-1][1]["release_date"] == "2026-11-21"
     brainz.responses["user/fixture-user/fresh_releases"] = []
     assert api.get_fresh_releases(username="fixture-user")["releases"] == []
+    assert api.get_fresh_releases()["scope"] == "personal"
+    assert brainz.reads[-1][0] == "user/fixture-user/fresh_releases"
+    before = len(brainz.reads)
     with pytest.raises(ValueError):
         api.get_fresh_releases(username="fixture-user", release_date="2026-11-21")
+    with pytest.raises(ValueError):
+        api.get_fresh_releases(release_date="2026-11-21")
+    with pytest.raises(ValueError):
+        api.get_fresh_releases(scope="sitewide", username="fixture-user")
+    assert len(brainz.reads) == before
 
 
 @pytest.mark.parametrize("mode", ["easy", "medium", "hard"])

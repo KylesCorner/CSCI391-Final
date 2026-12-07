@@ -1,4 +1,9 @@
-"""Deterministic controller comparison; no live services or inference."""
+"""Deterministic controller comparison; no live services or inference.
+
+The original small-fixture comparison explicitly requests three *events* so
+it continues to test the historical one-recording-per-event contract. The
+new default ten-track playlist contract is tested in test_historical_expansion.
+"""
 from pathlib import Path
 import json
 import sys
@@ -14,7 +19,7 @@ from history_diagnostics import history_report
 GOLDENS = [
     ('What happened in music history on November 21? Give me two sourced events and related verified recordings.', 11, 21, ('David Cassidy', 'Joseph Silverstein'), (2017, 2015)),
     ('Find music-history events on January 23 involving jazz musicians and connect one to a MusicBrainz recording.', 1, 23, ('Hugh Masekela',), (2018,)),
-    ('Build an On This Day playlist based on my ListenBrainz tastes. Omit any event without a reliable date or recording match.', 12, 4, ('Liam Clancy', 'Frank Zappa', 'Hubert Sumlin'), (2009, 1993, 2011)),
+    ('On This Day, give me three sourced events and related recordings based on my ListenBrainz tastes. Omit any event without a reliable date or recording match.', 12, 4, ('Liam Clancy', 'Frank Zappa', 'Hubert Sumlin'), (2009, 1993, 2011)),
 ]
 
 

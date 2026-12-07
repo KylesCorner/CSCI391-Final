@@ -2,13 +2,12 @@
 
 Names are discovery hints only. Direct evidence requires a matching artist
 MBID; indirect evidence requires an exact catalog genre shared with a sampled
-top artist from a successfully returned, configured-account response.
+ top artist from a successfully returned, configured-account response.
 """
 from __future__ import annotations
-
 import os
-import re
 from uuid import UUID
+from history_request import contains_phrase
 
 TOOL = 'listenbrainz_top_artists'
 COUNT = 25
@@ -16,15 +15,20 @@ TIME_RANGE = 'all_time'
 STATISTICS_RANGES = ('all_time', 'year', 'month', 'week')
 RANGE_LABELS = {'all_time': 'all-time', 'year': 'yearly', 'month': 'monthly', 'week': 'weekly'}
 FALLBACK_STATUSES = frozenset({'pending', 'empty_history', 'no_mapped_artists', 'malformed_json'})
-DEFAULT_PLAYLIST_SIZE = 3
+DEFAULT_PLAYLIST_SIZE = 10
+DEFAULT_PERSONALIZED_EVENT_COUNT = 3
 GENRE_PROFILE_LIMIT = 3
-GENRE_TOOL = "musicbrainz_lookup_artist"
+GENRE_TOOL = 'musicbrainz_lookup_artist'
 
 
 def requested_personalization(prompt):
-    if re.search(r"\b(?:without|avoid|do not use|don't use|no)\s+(?:my\s+)?(?:listenbrainz|personalization)\b", prompt, re.I):
+    negatives = ('without', 'avoid', 'do not use', "don't use", 'no')
+    if any(contains_phrase(prompt, f'{negative} {owner}{term}') for negative in negatives
+           for owner in ('', 'my ') for term in ('listenbrainz', 'personalization')):
         return False
-    return bool(re.search(r'\bmy (?:listenbrainz )?(?:tastes|preferences|listening history|history|top artists|listening habits)\b|\bpersonaliz(?:ed|e|ation)\b|\bbased on (?:my )?listenbrainz\b', prompt, re.I))
+    return any(contains_phrase(prompt, f'my {owner}{term}') for owner in ('', 'listenbrainz ')
+               for term in ('tastes', 'preferences', 'listening history', 'history', 'top artists', 'listening habits')) or any(
+        contains_phrase(prompt, term) for term in ('personalized', 'personalize', 'personalization', 'based on listenbrainz', 'based on my listenbrainz'))
 
 
 def _name(value):
@@ -39,11 +43,6 @@ def _mbid(value):
 
 
 def _is_malformed_statistics_json(result):
-    """Only recover from a confirmed read-side JSON decoding failure.
-
-    A generic fatal error, HTTP error, or mismatched response contract must
-    not be treated as missing statistics. Keep the global error category.
-    """
     details = result.get('error_details')
     if not isinstance(details, dict):
         return False
@@ -69,12 +68,9 @@ class HistoryPreferences:
             raise ValueError('Unsupported statistics range')
         self.ranges = STATISTICS_RANGES[STATISTICS_RANGES.index(initial_range):]
         self.attempts = []
-        self.time_range = None  # Only set after usable data is accepted.
+        self.time_range = None
 
     def arguments(self):
-        # Each range is attempted at most once. A confirmed malformed JSON
-        # response is eligible for range fallback; other provider/contract
-        # errors are terminal. Never retry the same range in this controller.
         if self.status not in FALLBACK_STATUSES or len(self.attempts) >= len(self.ranges):
             return None
         return {'username': self.username, 'count': COUNT, 'time_range': self.ranges[len(self.attempts)]}
@@ -83,8 +79,6 @@ class HistoryPreferences:
         return RANGE_LABELS.get(self.time_range, 'unknown-range')
 
     def observe(self, arguments, result):
-        # Only the next configured-account range may be accepted. Never merge
-        # overlapping ranges or count data from another user.
         expected = self.arguments()
         if expected is None:
             return
@@ -95,9 +89,7 @@ class HistoryPreferences:
         attempt = {'time_range': period, 'status': 'pending'}
         self.attempts.append(attempt)
         if not result.get('ok'):
-            self.status = attempt['status'] = (
-                'malformed_json' if _is_malformed_statistics_json(result) else 'provider_error'
-            )
+            self.status = attempt['status'] = 'malformed_json' if _is_malformed_statistics_json(result) else 'provider_error'
             return
         data = result.get('data')
         if not isinstance(data, dict) or data.get('username') != self.username or data.get('time_range') != period:
@@ -121,8 +113,6 @@ class HistoryPreferences:
             ids = [*ids]
             if row.get('artist_mbid'):
                 ids.append(row['artist_mbid'])
-            # Aggregate rows spanning multiple identities cannot be attributed
-            # to one artist. Missing/invalid IDs never become name-only proof.
             parsed = {_mbid(x) for x in ids}
             if len(parsed) != 1 or None in parsed:
                 continue
@@ -155,14 +145,11 @@ class HistoryPreferences:
         values = data.get('genres')
         if not isinstance(values, list):
             return
-        # Catalog genre labels only, not free-text tags or model guesses.
         self.genres[mbid] = {_name(x) for x in values if isinstance(x, str) and _name(x)}
 
     def genre_hint(self, text):
-        text = _name(text)
         return sum(self.counts[mbid] for mbid in self.profile_ids()
-                   if any(re.search(r'(?<!\w)' + re.escape(label) + r'(?!\w)', text)
-                          for label in self.genres.get(mbid, ())))
+                   if any(contains_phrase(text, label) for label in self.genres.get(mbid, ())))
 
     def has_genre_profile(self):
         return any(self.genres.get(mbid) for mbid in self.profile_ids())

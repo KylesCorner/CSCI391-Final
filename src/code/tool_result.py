@@ -27,7 +27,7 @@ def diagnostic_details(details: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(details, dict):
         return {}
     allowed = {"service", "operation", "exception_type", "timeout_phase",
-               "timeout_seconds", "attempt", "status_code", "outcome_unknown"}
+               "timeout_seconds", "attempt", "status_code", "outcome_unknown", "endpoint", "response_media"}
     return {key: value for key, value in details.items() if key in allowed
             and type(value) in (str, int, float, bool)
             and (not isinstance(value, str) or

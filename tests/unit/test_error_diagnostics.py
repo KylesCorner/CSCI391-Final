@@ -53,7 +53,8 @@ def test_read_timeout_details_preserve_phase_without_exposing_exception(brainz, 
     result = brainz.execute_tool("listenbrainz_recent_listens", {"username": "private-person"})
     assert result["error_category"] == "transient"
     assert result["error_details"] == {"service": "ListenBrainz", "operation": "read",
-        "exception_type": kind.__name__, "timeout_phase": phase, "timeout_seconds": 2.5, "attempt": 3}
+        "exception_type": kind.__name__, "timeout_phase": phase, "timeout_seconds": 2.5, "attempt": 3,
+        "endpoint": "lb_listens"}
     assert "timed out" in result["error"]
     assert "does not establish a service outage" in result["error"]
     assert "private-person" not in json.dumps(result)
@@ -110,7 +111,14 @@ def test_existing_and_new_tools_have_same_timeout_contract_through_registry(brai
         first = registry.execute_tool(old["name"], {"username": "private-person"})
         second = registry.execute_tool(new["name"], {"username": "private-person", "query": "jazz"})
         assert first["error_category"] == second["error_category"] == "transient"
-        assert first["error_details"] == second["error_details"]
+        expected = {"service": "ListenBrainz", "operation": "read",
+                    "exception_type": "ReadTimeout", "timeout_phase": "read",
+                    "timeout_seconds": 2.5, "attempt": 3}
+        assert first["error_details"] == {**expected, "endpoint": "lb_listens"}
+        assert second["error_details"] == {**expected, "endpoint": "lb_user_other"}
+        for result in (first, second):
+            assert "private-person" not in json.dumps(result)
+            assert "unconfigured-secret" not in json.dumps(result)
     finally:
         music.close()
 

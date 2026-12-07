@@ -1,12 +1,9 @@
-"""Opt-in bounded orchestration of existing history primitives.
+"""Bounded orchestration of the existing historical read primitives.
 
-Only a controller-approved lead action can start a group. Each child is
-checked again against the live evidence state and executed by the same read-
-only registry and validators as the lead. Child records remain replayable.
-This counts primitive operations, not hidden HTTP attempts inside a provider.
+Each child is checked by the workflow and charged against the primitive
+budget. Composite batching never hides provider lookups.
 """
 from __future__ import annotations
-
 from time import monotonic
 from history_evidence import normalize
 from history_preferences import TOOL, GENRE_TOOL
@@ -25,8 +22,6 @@ class HistoryComposites:
 
     @property
     def remaining_reads(self):
-        # Preserve the old tool budget as a cap on all primitive reads, not
-        # merely the smaller count of composite actions. Reserve finalization.
         return max(0, self.max_tool_calls - 1 - self.primitive_calls)
 
     def chat(self, model, messages, tools):
@@ -48,15 +43,8 @@ class HistoryComposites:
         return self.flow.chat(counted_model, messages, tools)
 
     def execute(self, name, arguments, execute_one):
-        """Run one eligible lead and bounded, dependent operations.
-
-        execute_one(name, args, expected_artist=None) must enforce registry,
-        policy, argument and evidence validation for *each* primitive read.
-        """
         if not self.remaining_reads or not self.flow._allowed(name, arguments, self.flow._options()):
             return {'ok': False, 'tool': name, 'error': 'History action is unavailable or its budget is exhausted', 'error_category': 'resource'}
-        # A batch would hide several recording lookups. It is not offered on
-        # the composite route; use the independent lookup primitive instead.
         if name == 'verify_recordings':
             return {'ok': False, 'tool': name, 'error': 'Composite history uses individual recording lookups', 'error_category': 'input'}
         children = []
@@ -77,8 +65,6 @@ class HistoryComposites:
         if primary is None:
             return {'ok': False, 'tool': name, 'error': 'History read budget exhausted', 'error_category': 'resource'}
         ev = self.flow.evidence
-        # The preference controller, not the model, chooses the configured
-        # account and the next eligible range. No same-range retry is added.
         if name == TOOL:
             for _ in range(3):
                 options = self.flow._options()
@@ -86,57 +72,53 @@ class HistoryComposites:
                     break
                 if read(*options[0], child=True) is None:
                     break
-        # Enrich the bounded taste profile immediately after discovery; the
-        # original controller exposes profile IDs only after the feed exists.
-        elif name == 'wikipedia_music_on_this_day' and ev.preferences is not None:
+        elif name == 'wikipedia_music_on_this_day' and ev.preferences is not None and not ev.events_only:
             for _ in range(3):
                 options = self.flow._options()
                 if not options or options[0][0] != GENRE_TOOL or options[0][1].get('mbid') not in ev.preferences.profile_ids():
                     break
                 if read(*options[0], child=True) is None:
                     break
-        # The model chose an eligible artist search. A genre read can follow
-        # only if the authoritative validator resolves exactly one identity.
         elif name == 'musicbrainz_search_artists' and ev.preferences is not None:
             artist = ev.artist_ids.get(normalize(arguments.get('query')))
             if artist:
                 args = {'mbid': artist}
                 if (GENRE_TOOL, args) in self.flow._options():
                     read(GENRE_TOOL, args, child=True)
-        # The model chose catalog discovery. Preserve the result immediately;
-        # look up at most three discovered recordings, independently, stopping
-        # when the intended artist has a nonduplicate verified match.
         elif name == 'musicbrainz_get_artist_recordings':
             artist = arguments.get('artist_mbid')
-            for mbid in self.flow.catalog.get(artist, ())[:3]:
-                if any(ev.artist_ids.get(normalize(event['artist'])) == artist for event, _ in ev.matched()):
-                    break
-                if not self.remaining_reads:
+            # First obtain one independently verified track per artist. The
+            # workflow can subsequently revisit unused candidate IDs, rather
+            # than treating a matched artist as permanently finished.
+            target = 2 if ev.playlist and self.flow.count >= 6 else 1
+            for mbid in self.flow.catalog.get(artist, ())[:4 if target == 2 else 3]:
+                if self.flow.artist_match_count(artist) >= target or not self.remaining_reads:
                     break
                 args = {'mbid': mbid}
                 if ('musicbrainz_lookup_recording', args) not in self.flow._options():
                     continue
                 read('musicbrainz_lookup_recording', args, expected_artist=artist, child=True)
-        # Keep root status truthful. A child may succeed while the lead fails,
-        # or vice versa; child statuses are independently visible and replayed.
+        elif name == 'musicbrainz_lookup_recording' and ev.playlist:
+            # Refill in small bounded groups. Each next action remains eligible
+            # under the same evidence controller and plan; no hidden API work.
+            for _ in range(3):
+                options = self.flow._options()
+                if not options or options[0][0] != 'musicbrainz_lookup_recording' or not self.remaining_reads:
+                    break
+                next_tool, args = options[0]
+                if read(next_tool, args, child=True) is None:
+                    break
         if children:
-            # A recovered malformed statistics response is an unsuccessful
-            # primitive but a successful profile-selection operation. Keep
-            # the original failure in replay and avoid falsely lowering the
-            # executor's confidence solely for a successfully recovered read.
             if name == TOOL and not primary.get('ok') and ev.preferences.status == 'available':
                 primary = {'ok': True, 'tool': name,
                            'data': {'available': True, 'selected_range': ev.preferences.time_range},
-                           'history_primary': primary,
-                           'history_children': children,
-                           'history_group_status': 'recovered'}
+                           'history_primary': primary, 'history_children': children, 'history_group_status': 'recovered'}
             else:
                 primary = {**primary, 'history_children': children}
         return primary
 
 
 def expand_history_log(log):
-    """Replay child evidence in original execution order, once per read."""
     for entry in log:
         result = entry.get('result', {})
         children = result.get('history_children', [])
