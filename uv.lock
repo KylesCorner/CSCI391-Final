@@ -289,6 +289,7 @@ dependencies = [
     { name = "jsonschema" },
     { name = "mcp" },
     { name = "openai" },
+    { name = "pydantic" },
     { name = "python-dotenv" },
     { name = "wikipedia-mcp" },
 ]
@@ -304,6 +305,7 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "openai", specifier = ">=3.57.0" },
+    { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "wikipedia-mcp", specifier = "==2.0.1" },
 ]

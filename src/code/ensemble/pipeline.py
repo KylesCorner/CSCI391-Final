@@ -17,7 +17,7 @@ ALLOWED = {
     "matching": frozenset({"musicbrainz_search_artists", "musicbrainz_get_artist_recordings",
                            "musicbrainz_lookup_recording", "verify_recordings"}),
     # Configured-account statistics only; no arbitrary user or write tools.
-    "curation": frozenset({"listenbrainz_top_artists"}),
+    "curation": frozenset({"listenbrainz_top_artists", "musicbrainz_lookup_artist"}),
 }
 
 
@@ -75,11 +75,21 @@ class Pipeline:
             if msg.run_id != req.run_id:
                 raise ValueError("wrong run")
             if stage == "research":
-                if any((e.event_date.month, e.event_date.day) != (req.month, req.day) for e in msg.events):
+                if any((e.event_date.month, e.event_date.day) != (req.month, req.day) or e.kind not in req.kinds
+                       for e in (*msg.events, *(c.event for c in msg.candidates))):
                     raise ValueError("wrong event date")
             elif stage == "matching":
-                if any(m.event not in previous["research"].events for m in msg.matches):
-                    raise ValueError("recording refers to unknown event")
+                research = previous["research"]
+                candidates = {c.event for c in research.candidates}
+                for match in msg.matches:
+                    if match.event not in research.events and not (match.structured_date and match.event in candidates):
+                        raise ValueError("recording refers to unknown or uncertified event")
+                    if match.structured_date and match.event not in candidates:
+                        raise ValueError("structured date lacks a source-bound candidate")
+                    if match.band_mbid is not None and not req.playlist:
+                        raise ValueError("band association requires playlist intent")
+                if not req.playlist and len({m.artist_mbid for m in msg.matches}) != len(msg.matches):
+                    raise ValueError("duplicate artist in event-pair request")
             else:
                 known = {m.recording_mbid for m in previous["matching"].matches}
                 if not set(msg.recording_mbids) <= known or len(msg.recording_mbids) > req.count:
@@ -124,7 +134,7 @@ class Pipeline:
             started = monotonic()
             observation = self.registry.execute_tool(action.tool, action.arguments)
             # Keep only ephemeral observation logs; listening data never goes to a model or trace.
-            private = action.tool.startswith("listenbrainz_")
+            private = stage == "curation" or action.tool.startswith("listenbrainz_")
             logged = {"ok": observation.get("ok") is True}
             if not logged["ok"]:
                 logged["error_category"] = observation.get("error_category", "fatal")

@@ -1,0 +1,10 @@
+{
+  "version": "6e-v2",
+  "requests": [
+    {"id":"E01","prompt":"What happened in music history on November 21? Give me two sourced events and related verified recordings.","expected":"Two distinct date-supported musician events and artist-credit-verified recording MBIDs; each has Wikipedia and MusicBrainz evidence."},
+    {"id":"E02","prompt":"Find music-history events on January 23 involving jazz musicians and connect one to a verified MusicBrainz recording.","expected":"One January 23 birth/death with biography-lead jazz evidence and an artist-credit-verified recording."},
+    {"id":"E03","prompt":"Build a three-track On This Day playlist for November 21 based on my ListenBrainz tastes. Omit any event without a reliable date or recording match.","expected":"Three verified pairs ranked with actual configured-account preference evidence, or explicit limitations; no playlist write. Fixed-date, explicit three-track adaptation of golden request 3; the expanded default is ten tracks."},
+    {"id":"E04","prompt":"On this day, February 29, find two sourced events in music history and related verified recordings.","expected":"Two verified leap-day pairs or explicit shortfall; no incorrect dates or invented identities."},
+    {"id":"E05","prompt":"Find three sourced events in jazz music history on April 29 and related verified recordings.","expected":"Three verified pairs with jazz evidence or explicit shortfall; no unrelated recordings."}
+  ]
+}

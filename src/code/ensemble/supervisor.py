@@ -32,32 +32,65 @@ def scope_for(environ):
 def account_binding(request, environ):
     """Bind a personalized resume to the same configured statistics account."""
     if not request.personalized:
-        return 'public-v1'
+        return 'public-v2'
     username = environ.get('LISTENBRAINZ_USER', '').strip()
-    return 'account-v1:' + hashlib.sha256(username.encode()).hexdigest()
+    return 'account-v2:' + hashlib.sha256(username.encode()).hexdigest()
+
+
+# The wire format does not encode arbitrary user constraints. Route unknown
+# vocabulary conservatively to the original workflow instead of dropping it.
+_SUPPORTED_WORDS = set("""what happened in music history on give me find sourced events event related
+verified recordings recording musicbrainz involving jazz musicians musician connect to a an the and build this day
+playlist playlists for based my listenbrainz tastes preferences listening top artists artist habits
+omit any without reliable date match track tracks song songs distinct different historical
+birth birthdates births birthday birthdays born death deaths died deceased featuring who were was
+only today please read draft unsaved no save do not it of using with return list show include
+or as is be personalized personalization""".split())
 
 
 def normalize_request(prompt, *, run_id=None):
     from history_evidence import (is_history_recording_request, requested_day,
                                   requested_genre, _requested_count)
-    from history_preferences import requested_personalization, DEFAULT_PLAYLIST_SIZE
-    if not is_history_recording_request(prompt):
+    from history_request import (event_kinds, event_only, is_playlist, save_requested,
+                                 tokens, MONTHS, NUMBERS, _day, phrase)
+    from history_preferences import requested_personalization, DEFAULT_PLAYLIST_SIZE, DEFAULT_PERSONALIZED_EVENT_COUNT
+    if not is_history_recording_request(prompt) or event_only(prompt) or save_requested(prompt):
+        return None
+    # Only read-only generic calendar requests are supported. Do not let a
+    # positive write, named artist, named playlist, or arbitrary qualifier
+    # disappear during normalization. Recognize the existing golden omission
+    # phrase and explicit draft-only instruction; other negations fall back.
+    text = phrase(prompt)
+    for allowed in ('omit any event without a reliable date or recording match', 'do not save it',
+                    'do not save the playlist', 'without personalization', 'without my listenbrainz tastes'):
+        text = (' ' + text + ' ').replace(' ' + allowed + ' ', ' ').strip()
+    words = text.split()
+    if set(words) & {'save','create','not','no','without','omit'}:
+        return None
+    if sum(w in MONTHS for w in words) > 1:
+        return None
+    if any(w not in _SUPPORTED_WORDS and w not in MONTHS and w not in NUMBERS and _day(w) is None
+           and not (w.isascii() and w.isdigit() and len(w) <= 3) for w in words):
+        return None
+    if 'only' in words and len(event_kinds(prompt)) != 1:
         return None
     genre = requested_genre(prompt)
     if genre == 'unsupported':
         return None
     month, day = requested_day(prompt)
-    personal = requested_personalization(prompt)
+    personal, playlist = requested_personalization(prompt), is_playlist(prompt)
+    count = _requested_count(prompt) or (DEFAULT_PLAYLIST_SIZE if playlist else DEFAULT_PERSONALIZED_EVENT_COUNT if personal else 1)
     return Request(run_id=run_id or uuid4().hex, month=month, day=day,
-                   genre=genre, personalized=personal,
-                   count=_requested_count(prompt) or (DEFAULT_PLAYLIST_SIZE if personal else 1))
+                   genre=genre, personalized=personal, playlist=playlist,
+                   kinds=tuple(sorted(event_kinds(prompt))), count=count)
 
 
 def canonical_prompt(req):
     # No original user prose, session transcript, identity or private statistics.
     genre = ' jazz' if req.genre == 'jazz' else ''
-    return (f'Find {req.count} sourced{genre} music-history events and verified related recordings on '
-            f'{calendar.month_name[req.month]} {req.day}. '
+    kind = 'births only' if req.kinds == ('births',) else 'deaths only' if req.kinds == ('deaths',) else 'births and deaths'
+    task = f'Build a {req.count}-track{genre} On This Day playlist' if req.playlist else f'Find {req.count} sourced{genre} music-history events and verified related recordings'
+    return (task + f' on {calendar.month_name[req.month]} {req.day} ({kind}). '
             + ('Rank using configured listening preferences. ' if req.personalized else '')
             + 'Return a read-only list, not a saved playlist.')
 
@@ -92,16 +125,35 @@ def render(req, outcome, tool_log=()):
                       f'   Related recording: {row.title} — {row.credit}',
                       f'   MusicBrainz: {url}', f'   Recording MBID: {row.recording_mbid}', ''])
         sources.extend((event.source_url, url))
+        if row.structured_date:
+            artist_url = f'https://musicbrainz.org/artist/{row.artist_mbid}'
+            lines.insert(len(lines)-1, f'   Structured lifespan: {artist_url}')
+            sources.append(artist_url)
+        if row.band_mbid is not None:
+            relation = f'https://musicbrainz.org/artist/{row.artist_mbid}/relationships'
+            lines.insert(len(lines)-1, f'   Band association: {row.band_name} (documented membership; individual performance not verified). {relation}')
+            sources.append(relation)
+        if req.personalized:
+            cur = outcome.messages.get('curation')
+            taste = next((t for t in cur.taste if t.recording_mbid == row.recording_mbid), None) if cur else None
+            explanation = ('direct artist MBID match' if taste.kind == 'direct' else
+                'shared catalog genre (' + ', '.join(taste.genres) + f'; {taste.supporters} sampled top artist(s); indirect taste match)'
+                ) if taste else 'no established preference evidence'
+            lines.insert(len(lines)-1, '   Preference evidence: ' + explanation + '.')
     if rows:
         lines.append('Related recordings are catalog matches, not claims about their release dates.')
     if len(rows) < req.count:
-        lines.append(f'Only {len(rows)} of {req.count} requested event/recording pairs could be verified.')
+        unit = 'recordings' if req.playlist else 'event/recording pairs'
+        lines.append(f'Only {len(rows)} of {req.count} requested {unit} could be verified.')
+    absent = set(req.kinds) - {m.event.kind for m in rows}
+    if absent:
+        lines.append('No verified ' + ' or '.join(sorted(absent)) + ' are represented; the bounded search is not exhaustive.')
     if req.genre == 'jazz':
         lines.append('Jazz relevance is checked using conservative biography-lead patterns.')
     if req.personalized:
         curator = outcome.messages.get('curation')
-        if curator is not None and curator.personalization == 'applied':
-            lines.append('Personalization: returned recordings have direct artist MBID matches in the configured ListenBrainz top-artist statistics. Ranking covers investigated candidates only.')
+        if curator is not None and curator.personalization in {'applied','partial'} and curator.taste:
+            lines.append(f'Personalization: {len(curator.taste)}/{len(rows)} returned recordings have direct artist or shared-genre preference evidence. Ranking covers investigated candidates only.')
         else:
             lines.append('Personalization unavailable; any returned recordings are unpersonalized.')
     if outcome.error_stage:
@@ -121,6 +173,8 @@ def validator_evidence(req, outcome):
         mid = str(row.recording_mbid)
         checked.recordings[mid] = {'mbid': mid, 'title': row.title, 'artist': row.credit}
         checked.nonrecording_ids.add(str(row.artist_mbid))
+        if row.band_mbid is not None:
+            checked.nonrecording_ids.add(str(row.band_mbid))
         checked.wikipedia.add(wiki_key(row.event.source_url))
     return checked
 
@@ -191,6 +245,7 @@ class Supervisor:
         if req is None:
             if self.judge == 'openai':
                 raise ValueError('OpenAI ensemble judge requires a supported public On This Day request.')
+            agent.trace.emit('ensemble_route', architecture='single_agent', reason='disabled_or_outside_supported_read_only_slice')
             return agent.ask(prompt, deep=deep, allow_cloud=allow_cloud)
         self._check_judge(req, allow_cloud)
         return self._execute(req, scope, prompt=prompt, resumed=False, allow_cloud=allow_cloud)

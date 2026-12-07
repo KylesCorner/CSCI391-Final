@@ -13,7 +13,7 @@ from pydantic import ValidationError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src' / 'code'))
 from ensemble.checkpoints import CheckpointError, Checkpoints
 from ensemble.messages import (Action, CurationMessage, HistoricalEvent,
-                               MatchingMessage, RecordingMatch, Request, ResearchMessage)
+                               MatchingMessage, RecordingMatch, Request, ResearchMessage, TasteEvidence)
 from ensemble.pipeline import Pipeline
 
 ARTIST = UUID('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
@@ -58,7 +58,8 @@ class FakeAgent:
                 artist_mbid=ARTIST, recording_mbid=RECORDING, title='Fixture Song', credit='Fixture Artist'),))
         return CurationMessage(run_id=req.run_id,
             recording_mbids=(uuid4() if self.bad else RECORDING,),
-            personalization='applied' if req.personalized else 'not_requested')
+            personalization='applied' if req.personalized else 'not_requested',
+            taste=(TasteEvidence(recording_mbid=RECORDING,kind='direct'),) if req.personalized else ())
 
 
 def make(path, **overrides):
