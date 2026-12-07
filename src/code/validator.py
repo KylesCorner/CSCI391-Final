@@ -35,6 +35,7 @@ For revise or block, include at least one applicable rule and explain the concre
 Check historical_date only for On This Day, and only against verified event rows.
 Check wikipedia_source for explicit Wikipedia citations; use retrieved URLs only.
 The recordings array contains authoritative MusicBrainz evidence for this run. It is NOT a list of release URLs. Do not claim that an MBID is absent if it appears in this array. The Python checks are authoritative for explicit identifier and URL membership.
+For conversation_recall, recordings are historical provider observations, not fresh verification. Prior_messages are evidence of what the user asked and what the agent said, not proof of catalog truth. Assess retrospective claims against those messages and the recording rows. Do not require a new provider lookup for a faithful recollection.
 Check recording_membership for asserted catalog recordings: title, artist and explicit IDs must
 agree with returned recording rows. A title with no MBID is not automatically an error.
 Do not require sources for opinions, general conversation, or statements of limitations.
@@ -77,6 +78,9 @@ class Evidence:
     applicable: bool = False
     recording_scope: bool = False
     strict_searches: list = field(default_factory=list)
+    conversation_recall: bool = False
+    prior_messages: list = field(default_factory=list)
+    prior_messages_truncated: bool = False
 
 
 def collect_evidence(log, history=None, *, recording_request=False):
@@ -371,6 +375,9 @@ def _verdict(raw):
 def _payload(prompt, candidate, evidence):
     # Bounded model evidence; deterministic checks use the complete sets.
     rows = list(evidence.recordings.values())
+    if evidence.conversation_recall:
+        cited = _recording_ids(candidate, evidence) | {v.lower() for v in RECORDING_URL.findall(' '.join(candidate.sources))}
+        rows.sort(key=lambda row: row['mbid'].lower() not in cited)
     events = evidence.events
     urls = sorted(evidence.wikipedia)
     def shorten(row):
@@ -379,6 +386,8 @@ def _payload(prompt, candidate, evidence):
             'sources': candidate.sources[:50], 'historical': evidence.historical,
             'python_verified_recording_ids': sorted(_recording_ids(candidate, evidence)),
             'python_hard_violations': violations(candidate, evidence),
+            'conversation_recall': evidence.conversation_recall, 'prior_messages': evidence.prior_messages,
+            'prior_messages_truncated': evidence.prior_messages_truncated,
             'requested_day': evidence.day, 'recordings': [shorten(row) for row in rows[:25]],
             'events': [shorten(row) for row in events[:15]],
             'wikipedia_urls': ['https://' + url for url in urls[:25]], 'evidence_truncated': len(rows)>25 or len(events)>15 or len(urls)>25,

@@ -1,0 +1,51 @@
+{
+  "fixture": "synthetic structured catalog responses; shared search/lookup metadata; no live inference",
+  "turns": 8,
+  "runs": {
+    "off": {
+      "method": "deterministic_extractive",
+      "reason": "disabled",
+      "estimated_tokens_before": 19680,
+      "estimated_tokens_after": 19680,
+      "estimated_tokens_saved": 0,
+      "context_budget": 16000,
+      "trigger_tokens": 3200,
+      "target_met": false,
+      "compressed_messages": 0,
+      "collapsed_exchanges": 0,
+      "estimate_method": "utf8_bytes_div_4_plus_message_overhead",
+      "extra_model_calls": 0,
+      "fixed_prompt_schema_tokens": 267,
+      "compressible_context_before": 19413,
+      "compressible_context_after": 19413,
+      "compressible_reduction_percent": 0.0,
+      "fixed_overhead_exceeds_trigger": false,
+      "recording_identities_present": 40,
+      "recording_identities_expected": 40,
+      "protected_messages_identical": true
+    },
+    "on": {
+      "method": "deterministic_extractive",
+      "reason": "compressed",
+      "estimated_tokens_before": 19680,
+      "estimated_tokens_after": 11111,
+      "estimated_tokens_saved": 8569,
+      "context_budget": 16000,
+      "trigger_tokens": 3200,
+      "target_met": false,
+      "compressed_messages": 48,
+      "collapsed_exchanges": 24,
+      "estimate_method": "utf8_bytes_div_4_plus_message_overhead",
+      "extra_model_calls": 0,
+      "fixed_prompt_schema_tokens": 267,
+      "compressible_context_before": 19413,
+      "compressible_context_after": 10844,
+      "compressible_reduction_percent": 44.14,
+      "fixed_overhead_exceeds_trigger": false,
+      "recording_identities_present": 40,
+      "recording_identities_expected": 40,
+      "protected_messages_identical": true
+    }
+  },
+  "limitations": "Byte-based estimate, not actual tokenizer counts. Identity presence is not an end-to-end recall test. Different provider responses may reduce deduplication."
+}

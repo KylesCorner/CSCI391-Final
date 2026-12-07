@@ -1,7 +1,6 @@
 """Encore's local-first music agent, with optional OpenAI escalation."""
 from __future__ import annotations
 
-import argparse
 import json
 import logging
 import re
@@ -26,6 +25,7 @@ from validator import FinalAnswerValidator, collect_evidence
 from procedural_memory import load_prompts
 from semantic import SemanticStore, INDEX
 from working_memory import CompressionConfig, compress_context
+from session_context import SessionContext
 from playlist_access import (DETAIL_TOOL, DETAIL_SCHEMA, LISTING_DESCRIPTION, APPEND_GUIDANCE,
                              PlaylistResponseError, metadata_only, get_playlist_contents)
 from account_access import (ACCOUNT_TOOL, ACCOUNT_SCHEMA,
@@ -116,6 +116,7 @@ class EncoreAgent:
         self.cloud = cloud
         self.loop = loop if loop is not None else ReActLoop()
         self._history: list[dict[str, Any]] = []
+        self.session_context = SessionContext()
         self.working_memory = working_memory if working_memory is not None else CompressionConfig()
         self.brainz = brainz if brainz is not None else BrainzTools()
         self.music = music if music is not None else MusicTools(self.brainz)
@@ -280,7 +281,8 @@ class EncoreAgent:
         self.last_episodic_status = None
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt cannot be empty")
-        if getattr(self, "runtime_mode", "online") == "offline" or self.episodic is not None:
+        self.session_context.observe_request(prompt)
+        if getattr(self, "runtime_mode", "online") == "offline" or self.episodic is not None or self.session_context.private:
             allow_cloud = False
         if deep and not allow_cloud:
             raise ValueError("Deep cloud synthesis requires cloud-enabled online execution")
@@ -363,6 +365,7 @@ class EncoreAgent:
         if history_evidence and self.history_composites:
             history_tools = history_tools - {'verify_recordings'}
             specs = [spec for spec in specs if spec['name'] != 'verify_recordings']
+        specs = [spec for spec in specs if not self.session_context.denial(spec["name"])]
         self.trace.emit("tools_available", tools=[spec["name"] for spec in specs] + ["final_answer"],
                         model=getattr(self.local, "model", "injected"))
         system = self.procedural_prompts["system"].text
@@ -462,7 +465,8 @@ class EncoreAgent:
             return workflow.chat(model_chat, history, tools) if workflow else model_chat(history, tools=tools)
 
         def recover_tools():
-            available = self.registry.tool_definitions()
+            available = [spec for spec in self.registry.tool_definitions()
+                         if not self.session_context.denial(spec["name"])]
             if account_read:
                 return [spec for spec in available if spec["name"] == account_read and self.registry.metadata(spec["name"]).read_only]
             if history_evidence:
@@ -491,6 +495,10 @@ class EncoreAgent:
                 if invalid is not None:
                     return workflow.observe(name, effective, {**invalid, 'effective_arguments': effective}) if workflow else invalid
                 if not self.registry.metadata(name).read_only:
+                    denial = self.session_context.denial(name)
+                    if denial:
+                        self.trace.emit("session_policy_denial", tool=name, reason="session_scope")
+                        return {"ok": False, "tool": name, "error": denial, "error_category": "resource"}
                     if history_evidence:
                         return {"ok": False, "tool": name, "error": "On This Day is read-only",
                                 "error_category": "resource"}
@@ -576,6 +584,21 @@ class EncoreAgent:
         # optional cloud synthesis, before conversation persistence. Never replay writes.
         result.used_openai = used_openai
         unvalidated = result.final_answer
+        if self.session_context.private and any(row["tool"] == "note_preference" for row in result.tool_log):
+            # Replace misleading write-success prose rather than let it enter history.
+            if not any(row["tool"] == "note_preference" and row.get("result", {}).get("ok") is True
+                       for row in result.tool_log):
+                result.answer = "Your session-only instruction is retained in conversation. No persistent preference was saved by this turn."
+                result.sources = []
+
+        # Collect only successful typed provider evidence, independently of model
+        # compression and validation. Current evidence never inherits old search
+        # certificates or grants write authorization.
+        try:
+            current_evidence = collect_evidence(expand_history_log(result.tool_log), history_evidence)
+            self.session_context.observe_evidence(current_evidence)
+        except Exception as exc:
+            self.trace.emit("session_evidence_error", error_type=type(exc).__name__)
         validation_trace = OutcomeTrace(self.trace) if episodic is not None else self.trace
         if account_read:
             # The bounded controller renders directly from its observed read;
@@ -596,6 +619,10 @@ class EncoreAgent:
                         re.search(r"\b(recordings?|tracks?|songs?|mbids?)\b", prompt, re.I))
                     checked = collect_evidence(expand_history_log(result.tool_log), history_evidence,
                                                recording_request=recording_request)
+                    if not history_evidence and self.session_context.recall_evidence(
+                            checked, self._history, prompt, result.tool_log):
+                        self.trace.emit("validator_session_evidence", scope="conversation_recall",
+                                        recording_count=len(checked.recordings))
                     result = FinalAnswerValidator(self.local, validation_trace).validate(
                         result, prompt, checked, historical_revision=lambda: replace(rendered))
                 else:
@@ -641,7 +668,10 @@ class EncoreAgent:
                                       (row["tool"] in {spec["name"] for spec in self.registry.tool_definitions()}
                                        and self.registry.metadata(row["tool"]).read_only)
                                       for row in result.tool_log))
-        if episodic is not None and (account_read or live_playlist_read or any(row["tool"] == ACCOUNT_TOOL for row in result.tool_log)):
+        if episodic is not None and self.session_context.private:
+            self.last_episodic_status = "skipped"
+            self.trace.emit("episodic_skip", reason="session_only_policy")
+        elif episodic is not None and (account_read or live_playlist_read or any(row["tool"] == ACCOUNT_TOOL for row in result.tool_log)):
             # Account identity and access are live operational state, not stable
             # episodic facts. Do not send these reads to the memory summarizer.
             self.last_episodic_status = "skipped"
@@ -659,34 +689,18 @@ class EncoreAgent:
     def clear_conversation(self) -> None:
         """Clear in-process messages, not local preferences or indexed entries."""
         self._history.clear()
+        self.session_context = SessionContext()
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Encore music agent")
-    parser.add_argument("prompt", nargs="*", help="Music research request")
-    parser.add_argument("--deep", action="store_true", help="Force cloud synthesis")
-    parser.add_argument("--local-only", action="store_true", help="Disable OpenAI (does not disable provider network access)")
-    parser.add_argument("--mode", choices=["online", "offline"], default="online",
-                        help="Live providers (default) or synthetic offline fixtures")
-    parser.add_argument("--offline-model", choices=["scripted", "ollama"], default=None,
-                        help="Offline inference: scripted fixture (default) or numeric loopback Ollama")
-    parser.add_argument("--semantic", action="store_true", help="Enable indexed local documentation (online only)")
-    parser.add_argument("--episodic", action="store_true",
-                        help="Opt in to user-scoped persistent episodic memory (online, configured Ollama)")
-    parser.add_argument("--working-memory", action="store_true", help="Enable non-destructive working-context compression")
-    parser.add_argument("--compression-threshold", type=float, default=0.70, help="Estimated context utilization trigger (default: 0.70)")
-    parser.add_argument("--compression-keep-recent", type=int, default=6, help="Preserve at least this many recent messages (default: 6)")
-    parser.add_argument("--debug", action="store_true", help="Print tool calls")
-    parser.add_argument("--history-composites", action="store_true", help="Enable bounded historical composite reads (experimental)")
-    parser.add_argument("--planning", action="store_true", help="Enable experimental On This Day Plan-and-Execute")
-    parser.add_argument("--disable", action="append", choices=["planning", "validator", "compression"], default=[], help="Disable an experimental pattern")
-    parser.add_argument("--max-steps", type=int, default=12, help="ReAct step budget (default: 12)")
-    parser.add_argument("--max-tool-calls", type=int, default=16, help="Tool-call budget (default: 16)")
-    parser.add_argument("--interactive", action="store_true", help="Keep an in-process conversation")
-    parser.add_argument("--json", action="store_true", help="Print structured final answers")
-    args = parser.parse_args()
+    import os
+    from dotenv import load_dotenv
+    from cli import build_parser, resolve_features
+    load_dotenv()
+    parser = build_parser()
+    args = resolve_features(parser, parser.parse_args(), os.environ)
     try:
-        working_memory = CompressionConfig(enabled=args.working_memory and "compression" not in args.disable,
+        working_memory = CompressionConfig(enabled=args.working_memory,
                                            threshold=args.compression_threshold, keep_recent=args.compression_keep_recent)
     except ValueError as exc:
         parser.error(str(exc))
@@ -697,22 +711,10 @@ def main() -> None:
         handler.setFormatter(logging.Formatter('%(message)s'))
         logger.addHandler(handler)
         logger.propagate = False
-    if args.semantic and args.mode != "online":
-        parser.error("--semantic is online-only")
-    if args.episodic:
-        import os
-        if args.mode != "online":
-            parser.error("--episodic is online-only; offline runs never access persistent user episodes")
-        if args.deep:
-            parser.error("--episodic disables cloud reasoning; cannot combine with --deep")
-        if not (os.getenv("ENCORE_USER_ID") or os.getenv("LISTENBRAINZ_USER")):
-            parser.error("--episodic requires ENCORE_USER_ID or LISTENBRAINZ_USER")
     if args.offline_model is not None and args.mode != "offline":
         parser.error("--offline-model requires --mode offline")
     if args.deep and (args.local_only or args.mode == "offline"):
         parser.error("--deep cannot be combined with --local-only or --mode offline")
-    if args.mode == "offline" and (args.offline_model or "scripted") == "scripted" and args.planning and "planning" not in args.disable:
-        parser.error("Scripted offline inference does not support planning; use --offline-model ollama or disable planning")
     if args.mode == "offline":
         from runtime_modes import loopback_url
         import os
@@ -726,9 +728,7 @@ def main() -> None:
     if not args.prompt and not args.interactive:
         parser.error("Provide a prompt or use --interactive")
 
-    planning = args.planning and "planning" not in args.disable
-    if planning and not args.history_composites:
-        parser.error("--planning requires --history-composites in phase 4.3")
+    planning = args.planning
     if args.max_steps < 1 or args.max_tool_calls < 1:
         parser.error("Budgets must be positive")
     def display(result, prompt):

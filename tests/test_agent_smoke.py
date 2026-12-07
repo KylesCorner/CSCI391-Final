@@ -484,7 +484,14 @@ def test_interactive_cli_keeps_and_clears_context_and_prints_json(monkeypatch, c
     actual_agent = EncoreAgent
     monkeypatch.setattr(module, "EncoreAgent", lambda **kwargs:
                         actual_agent(local=local, brainz=FakeBrainz(), **kwargs))
-    monkeypatch.setattr(sys, "argv", ["encore", "--local-only", "--interactive", "--json"])
+    # Exercise the interactive ReAct lifecycle with scripted model responses.
+    # CLI feature defaults are covered separately by test_cli_defaults.py.
+    monkeypatch.setattr(sys, "argv", [
+        "encore", "--local-only", "--interactive", "--json",
+        "--disable", "semantic", "--disable", "episodic",
+        "--disable", "planning", "--disable", "history-composites",
+        "--disable", "compression",
+    ])
     inputs = iter(["First request", "Follow up", "/clear", "Fresh request", "/exit"])
     monkeypatch.setattr("builtins.input", lambda prompt: next(inputs))
     module.main()

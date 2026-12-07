@@ -17,11 +17,10 @@ tool uses episodic retrieval when enabled and retains its previous behavior othe
 
 ## Enable and configure
 
-Episodic memory is explicitly opt-in to preserve previous experiment configurations,
-model-call counts, and privacy expectations. Use `--episodic` in online mode. The
+Episodic memory is enabled by default in online CLI runs. Use `--disable episodic` to opt out. The
 configured Ollama host may be on another machine; it receives the selected summary
 input, quality review input, embedding documents and retrieval queries. This is not
-an entirely disconnected runtime. `--episodic` disables OpenAI reasoning, rejects
+an entirely disconnected runtime. Enabled episodic memory disables OpenAI reasoning, requires `--disable episodic` for
 `--deep`, and is unavailable in offline mode. It requires a configured user identity
 (`ENCORE_USER_ID`, falling back to `LISTENBRAINZ_USER`) and the embedding model on the
 configured Ollama server. On the server, run:
@@ -49,14 +48,14 @@ These commands invoke separate CLI processes with independent working histories.
 
 ```bash
 ENCORE_USER_ID=encore-m0c-smoke uv run python src/code/agent.py \
-    --mode online --local-only --episodic --debug \
+    --mode online --local-only --debug \
     'I prefer instrumental swing jazz when studying. Remember this preference for future sessions.'
 
 # Save the first trace before starting the second process.
 FIRST_TRACE=$(ls -t traces/*.jsonl | head -n 1)
 
 ENCORE_USER_ID=encore-m0c-smoke uv run python src/code/agent.py \
-    --mode online --local-only --episodic --debug \
+    --mode online --local-only --debug \
     'Use search_past_sessions to tell me what kind of music I previously said helps me study.'
 SECOND_TRACE=$(ls -t traces/*.jsonl | head -n 1)
 

@@ -9,14 +9,14 @@ From repository root:
 ```bash
 uv run python src/code/semantic.py index
 uv run python src/code/semantic.py search "What is a scrobbler?"
-uv run python src/code/agent.py --local-only --semantic --debug "Use search_music_knowledge to explain what a scrobbler is, citing the document and section."
+uv run python src/code/agent.py --local-only --debug "Use search_music_knowledge to explain what a scrobbler is, citing the document and section."
 uv run python src/code/semantic.py evaluate > evals/semantic_results.json
 uv run python -m pytest tests/test_semantic_memory.py -q
 uv run python -m pytest tests/unit
 uv run pytest -q
 ```
 
-The existing `--episodic` flag can be combined with `--semantic`. Semantic mode is opt-in and unavailable offline. The existing lexical memory tool remains unchanged when disabled. Explicitly rebuild after editing documents or changing embedding model; unchanged text/model pairs reuse cached vectors. Model tags are not immutable model digests; remove the index and rebuild if weights change under the same tag. Failed embedding builds preserve the previous committed index. Do not run concurrent indexing jobs.
+Semantic and episodic memory are enabled by default online. Use `--disable semantic` or `--disable episodic` independently. Semantic indexing is unavailable offline. The existing lexical memory tool remains unchanged when disabled. Explicitly rebuild after editing documents or changing embedding model; unchanged text/model pairs reuse cached vectors. Model tags are not immutable model digests; remove the index and rebuild if weights change under the same tag. Failed embedding builds preserve the previous committed index. Do not run concurrent indexing jobs.
 
 ## Retrieval
 

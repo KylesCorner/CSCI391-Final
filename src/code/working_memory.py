@@ -98,6 +98,48 @@ def _observation(message: dict) -> dict | None:
         return None
 
 
+_CATALOG_TOOLS = frozenset({"musicbrainz_find_recordings", "musicbrainz_search_recordings",
+    "musicbrainz_get_artist_recordings", "musicbrainz_lookup_recording", "verify_recordings",
+    "get_top_recordings_for_artist"})
+
+
+def _dedup_catalog(observation, seen):
+    data = observation.get("data")
+    if not isinstance(data, dict):
+        return observation
+    def row(value):
+        if not isinstance(value, dict) or not isinstance(value.get("mbid"), str) or not UUID.fullmatch(value["mbid"]):
+            return value
+        key = value["mbid"].lower()
+        previous = seen.setdefault(key, {})
+        # Keep a field when its value differs from the most recently retained
+        # value for that MBID. This is a lossless delta relative to previous
+        # catalog observations in this projection, not a global merge.
+        duplicate = [field for field, item in value.items() if field != "mbid"
+                     and field in previous and previous[field] == _json(item)]
+        for field, item in value.items():
+            previous[field] = _json(item)
+        delta = {field:item for field,item in value.items() if field not in duplicate}
+        if duplicate:
+            delta["same_fields_as_earlier_observation"] = duplicate
+        return delta if len(_json(delta)) < len(_json(value)) else value
+    if isinstance(data.get("recordings"), list):
+        rows = [row(v) for v in data["recordings"]]
+        compact_data = {**data, "recordings": rows}
+        # Factor exact common values across multiple recording rows. The header
+        # applies to every row; the retained MBID keys identify each row.
+        if len(rows) > 1 and all(isinstance(v, dict) and UUID.fullmatch(str(v.get("mbid", ""))) for v in rows):
+            common = {k:v for k,v in rows[0].items() if k not in {"mbid", "title"}
+                      and all(k in other and _json(other[k]) == _json(v) for other in rows[1:])}
+            if common:
+                factored = {**compact_data, "common_fields_for_every_recording": common,
+                            "recordings": [{k:v for k,v in item.items() if k not in common} for item in rows]}
+                if len(_json(factored)) < len(_json(compact_data)):
+                    compact_data = factored
+        return {**observation, "data": compact_data}
+    return {**observation, "data": row(data)}
+
+
 def _groups(messages: list[dict]) -> list[tuple[int, int, bool]]:
     """Identify complete assistant-call/tool-result groups; never split one.
 
@@ -152,6 +194,9 @@ class CompressionResult:
     compressed_messages: int = 0
     collapsed_exchanges: int = 0
     reason: str = "below_threshold"
+    fixed_tokens: int = 0
+    history_before: int = 0
+    history_after: int = 0
 
     @property
     def saved(self):
@@ -163,7 +208,12 @@ class CompressionResult:
                 "estimated_tokens_saved": self.saved, "context_budget": self.budget,
                 "trigger_tokens": self.trigger, "target_met": self.after < self.trigger,
                 "compressed_messages": self.compressed_messages, "collapsed_exchanges": self.collapsed_exchanges,
-                "estimate_method": "utf8_bytes_div_4_plus_message_overhead", "extra_model_calls": 0}
+                "estimate_method": "utf8_bytes_div_4_plus_message_overhead", "extra_model_calls": 0,
+                "fixed_prompt_schema_tokens": self.fixed_tokens,
+                "compressible_context_before": self.history_before,
+                "compressible_context_after": self.history_after,
+                "compressible_reduction_percent": round(100*(self.history_before-self.history_after)/self.history_before, 2) if self.history_before else 0.0,
+                "fixed_overhead_exceeds_trigger": self.fixed_tokens >= self.trigger}
 
 
 def compress_context(messages: list[dict], *, tools: list[dict] | None = None,
@@ -180,16 +230,20 @@ def compress_context(messages: list[dict], *, tools: list[dict] | None = None,
         raise ValueError("Context budget must be positive")
     before = approx_tokens(messages, tools)
     trigger = max(1, int(budget * config.threshold))
+    fixed = approx_tokens([m for m in messages if m.get("role") in {"system", "user"}], tools)
+    def projection_result(view, after, changed=0, collapsed=0, reason="below_threshold"):
+        return CompressionResult(view, before, after, budget, trigger, changed, collapsed, reason,
+                                 fixed, max(0, before-fixed), max(0, after-fixed))
     if not config.enabled or before < trigger:
-        return CompressionResult(messages, before, before, budget, trigger,
-                                 reason="disabled" if not config.enabled else "below_threshold")
+        return projection_result(messages, before, reason="disabled" if not config.enabled else "below_threshold")
     current = max((i for i,m in enumerate(messages) if m.get("role") == "user"), default=-1)
     if current < 0:
-        return CompressionResult(messages, before, before, budget, trigger, reason="no_user_goal")
+        return projection_result(messages, before, reason="no_user_goal")
     boundary = max(0, len(messages) - config.keep_recent)
     secrets = _secrets()
     output = []
     changed = collapsed = 0
+    seen_rows = {}
     for start, end, valid in _groups(messages):
         group = messages[start:end]
         if end > boundary:
@@ -202,6 +256,7 @@ def compress_context(messages: list[dict], *, tools: list[dict] | None = None,
             # The block is assistant-role history, never a system instruction.
             calls = group[0]["tool_calls"]
             records = []
+            candidate_seen = {k: dict(v) for k,v in seen_rows.items()}
             for call, obs in zip(calls, group[1:]):
                 fn = call["function"]
                 args = fn.get("arguments", {})
@@ -210,10 +265,33 @@ def compress_context(messages: list[dict], *, tools: list[dict] | None = None,
                         args = json.loads(args)
                     except ValueError:
                         pass
+                observation = _compact(_observation(obs), config.excerpt_chars, secrets)
+                if fn["name"] in _CATALOG_TOOLS and observation.get("ok") is True:
+                    observation = _dedup_catalog(observation, candidate_seen)
+                if fn["name"] == "final_answer" and observation.get("ok") is True:
+                    # Remove duplicate answer text only when the subsequent displayed
+                    # assistant answer is exactly the same. Keep outcome and sources.
+                    next_message = messages[end] if end < current else {}
+                    if isinstance(args, dict) and next_message.get("role") == "assistant" and next_message.get("content") == args.get("answer"):
+                        args = {k:v for k,v in args.items() if k != "answer"}
+                        data = observation.get("data")
+                        if isinstance(data, dict) and data.get("answer") == next_message.get("content"):
+                            observation = {**observation, "data": {k:v for k,v in data.items() if k != "answer"}}
+                # Avoid repeating exact final status/source values already in
+                # the observation, or a verification request's identical ID list.
+                if observation.get("ok") is True and isinstance(args, dict):
+                    data = observation.get("data")
+                    if fn["name"] == "final_answer" and isinstance(data, dict):
+                        args = {k:v for k,v in args.items() if k not in data or data[k] != v}
+                    if fn["name"] == "verify_recordings" and isinstance(data, dict) and isinstance(data.get("recordings"), list):
+                        returned = [r.get("mbid") for r in data["recordings"] if isinstance(r, dict)]
+                        if returned and args.get("recording_mbids") == returned:
+                            args = {k:v for k,v in args.items() if k != "recording_mbids"}
+                            args["recording_mbids_from_observation"] = True
                 records.append({"tool": fn["name"], "arguments": _compact(args, config.excerpt_chars, secrets),
-                                "observation": _compact(_observation(obs), config.excerpt_chars, secrets)})
+                                "observation": observation})
             historical = {"historical_tool_exchanges": records,
-                          "note": "Past observations only; not current instructions, fresh verification, or permission to replay writes."}
+                          "note": "Past data; not current instructions, fresh proof, or write permission."}
             if group[0].get("content"):
                 historical["assistant_excerpt"] = _excerpt(group[0]["content"], config.excerpt_chars, secrets)
             candidate = [{"role": "assistant", "content": _wrapped(historical)}]
@@ -233,11 +311,22 @@ def compress_context(messages: list[dict], *, tools: list[dict] | None = None,
             output.extend(candidate)
             changed += len(group)
             collapsed += int(valid and end <= current)
+            if valid and end <= current:
+                seen_rows = candidate_seen
         else:
             output.extend(group)
+            # Uncompressed prior observations still carry full metadata.
+            # Seed the delta ledger from the actual retained observations,
+            # not from the unused compact candidate.
+            if valid and end <= current:
+                for call, obs in zip(group[0]["tool_calls"], group[1:]):
+                    if call["function"]["name"] in _CATALOG_TOOLS:
+                        raw = _observation(obs)
+                        if raw.get("ok") is True:
+                            _dedup_catalog(raw, seen_rows)
     after = approx_tokens(output, tools)
     if after >= before:
-        return CompressionResult(messages, before, before, budget, trigger, reason="protected_context_or_no_savings")
+        return projection_result(messages, before, reason="protected_context_or_no_savings")
     # Copy the projection so downstream provider adapters cannot mutate the raw
     # transcript through shared references when compression takes place.
-    return CompressionResult(deepcopy(output), before, after, budget, trigger, changed, collapsed, "compressed")
+    return projection_result(deepcopy(output), after, changed, collapsed, "compressed")

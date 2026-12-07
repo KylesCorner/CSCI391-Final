@@ -8,9 +8,7 @@ a six-message recent window, archived raw messages and summarized older context.
 This implementation retains those trigger/window defaults but uses deterministic
 extractive compaction instead of an additional summarization model call.
 
-Compression is **opt-in** (`--working-memory`), so earlier benchmarks and
-normal runs retain their prior behavior. `--disable compression` provides an
-ablation switch. No new dependency, database, network request, or commercial
+Compression is **enabled by default** in CLI runs. `--disable compression` provides an ablation switch. No new dependency, database, network request, or commercial
 model call is required by the compression algorithm.
 
 ### Authoritative state versus model context
@@ -70,8 +68,8 @@ From the repository root, enable compression for an interactive local session:
 
 ```bash
 uv run python src/code/agent.py \
-    --mode online --local-only --working-memory \
-    --semantic --interactive --debug
+    --mode online --local-only \
+    --interactive --debug
 ```
 
 The ordinary trigger is appropriate for actual runs. To exercise compression
@@ -80,9 +78,9 @@ window (these are **test-only** settings):
 
 ```bash
 uv run python src/code/agent.py \
-    --mode online --local-only --working-memory \
+    --mode online --local-only \
     --compression-threshold 0.20 --compression-keep-recent 2 \
-    --semantic --interactive --debug
+    --interactive --debug
 ```
 
 Enter several substantial knowledge requests into the **same** process, then
