@@ -16,6 +16,10 @@ from ensemble.supervisor import DEFAULT_CHECKPOINTS, Supervisor, scope_for
 
 
 def validate_args(parser, args):
+    if getattr(args,"inject",None) and (not args.local_only or args.mode != "online" or
+            args.resume or args.forget or args.memory or args.interactive or args.deep or
+            args.fault or args.ensemble_judge != "local" or args.offline_model is not None or not args.prompt):
+        parser.error("--inject requires one online --local-only prompt; incompatible with resume, admin, interactive, deep, offline and other faults")
     if args.forget or args.memory:
         if (args.mode != 'online' or args.offline_model is not None or args.prompt or args.interactive
                 or args.deep or args.fault or args.ensemble_judge != 'local'):
@@ -115,6 +119,7 @@ def display(supervisor, agent, result, *, json_output, debug):
     elif debug and agent.last_episodic_status is not None:
         print(f'Episodic memory: {agent.last_episodic_status}', file=sys.stderr)
     if debug:
+        print(f"Trace: {agent.trace.path}", file=sys.stderr)
         print(f"Architecture: {metadata['architecture']} | Steps: {result.steps} | OpenAI used: {result.used_openai}", file=sys.stderr)
         print(f'Status: {result.status.value} | Confidence: {result.confidence}', file=sys.stderr)
         if supervisor.last_metadata:
@@ -134,7 +139,21 @@ def main(argv=None):
     parser = build_parser(ensemble=True)
     args = parser.parse_args(argv)
     validate_args(parser,args)
+    fault_spec = None
+    if args.inject:
+        from mcp_faults import load_fault
+        try:
+            fault_spec = load_fault(args.inject)
+        except (OSError, ValueError, TypeError) as exc:
+            parser.error(str(exc))
+        # Explicit experimental mode uses isolated memory and no account writes.
+        args.disable = list(dict.fromkeys([*args.disable, "episodic", "semantic"]))
+        print("MCP FAULT EXPERIMENT: local inference, isolated recall, writes denied; provider reads remain live.", file=sys.stderr)
     path = Path(args.checkpoint_db) if args.checkpoint_db else DEFAULT_CHECKPOINTS
+    if fault_spec is not None and not args.checkpoint_db:
+        from uuid import uuid4
+        path = DEFAULT_CHECKPOINTS.parent / ("fault-" + uuid4().hex) / "ensemble.sqlite3"
+        print(f"Fault experiment checkpoint database: {path}", file=sys.stderr)
     if args.forget or args.memory:
         from memory_admin import DEFAULT_PATH
         from tracing import Trace
@@ -179,7 +198,12 @@ def main(argv=None):
         except (EOFError,KeyboardInterrupt): return False
 
     from agent import EncoreAgent
-    with runtime_agent(EncoreAgent, mode=args.mode, offline_model=args.offline_model or 'scripted',
+    from functools import partial
+    runtime = partial(runtime_agent, EncoreAgent)
+    if fault_spec is not None:
+        from mcp_faults import fault_runtime
+        runtime = partial(fault_runtime, fault_spec, EncoreAgent, runtime_agent)
+    with runtime(mode=args.mode, offline_model=args.offline_model or 'scripted',
                        fault=args.fault, retries=args.retries, max_steps=args.max_steps,
                        max_tool_calls=args.max_tool_calls, approve=approve,
                        history_composites=args.history_composites, planning=args.planning,

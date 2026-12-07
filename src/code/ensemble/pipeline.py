@@ -132,7 +132,9 @@ class Pipeline:
             self.store.charge_tool(scope, req.run_id)
             self._emit("agent_step", req.run_id, stage, phase="act", tool=action.tool)
             started = monotonic()
-            observation = self.registry.execute_tool(action.tool, action.arguments)
+            from trace_scope import trace_scope
+            with trace_scope(run_id=req.run_id, agent=stage, stage=stage):
+                observation = self.registry.execute_tool(action.tool, action.arguments)
             # Keep only ephemeral observation logs; listening data never goes to a model or trace.
             private = stage == "curation" or action.tool.startswith("listenbrainz_")
             logged = {"ok": observation.get("ok") is True}

@@ -268,6 +268,12 @@ class Supervisor:
         agent = self.agent
         agent.last_episodic_status = None
         trace = ScopedTrace(agent.trace, req.run_id)
+        for provider in (getattr(agent, "brainz", None), getattr(agent, "wikipedia", None)):
+            if hasattr(provider, "retry_trace"):
+                provider.retry_trace = agent.trace
+        mcp = getattr(getattr(agent, "wikipedia", None), "mcp", None)
+        if mcp is not None:
+            mcp.trace = agent.trace
         store = store if store is not None else Checkpoints(self.path)
         if resumed:
             self.announce(req.run_id)
@@ -283,8 +289,10 @@ class Supervisor:
         if 'research' not in saved and not agent._wikipedia_registered:
             from tool_registry import ToolMetadata
             try:
-                agent.registry.register_group(agent.wikipedia.discovered_definitions(), agent.wikipedia.execute_tool,
-                                              metadata=ToolMetadata(source='Wikipedia', cost='free', read_only=True))
+                from trace_scope import trace_scope
+                with trace_scope(run_id=req.run_id, agent='supervisor', stage='discovery'):
+                    agent.registry.register_group(agent.wikipedia.discovered_definitions(), agent.wikipedia.execute_tool,
+                                                  metadata=ToolMetadata(source='Wikipedia', cost='free', read_only=True))
                 agent._wikipedia_registered = True
             except Exception:
                 trace.emit('mcp_unavailable', status='error')

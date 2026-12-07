@@ -16,6 +16,7 @@ def build_parser(*, ensemble=False):
     admin.add_argument("--memory", action="store_true", help="Show configured user's local memory counts; no inference")
     if ensemble:
         admin.add_argument("--resume", metavar="RUN_ID", help="Resume an existing checkpointed ensemble run")
+        parser.add_argument("--inject", metavar="FILE.json", help="Explicit read-only MCP fault experiment; requires --local-only")
         parser.add_argument("--checkpoint-db", default=None, help="Private SQLite checkpoint path (default: checkpoints/ensemble.sqlite3)")
         parser.add_argument("--ensemble-judge", choices=["local", "openai"], default="local",
                             help="Final-answer validator provider; OpenAI is explicit, public non-personalized only")

@@ -7,6 +7,7 @@ import os
 import time
 from pathlib import Path
 from uuid import uuid4
+from trace_scope import trace_fields
 
 
 class Trace:
@@ -15,10 +16,17 @@ class Trace:
         self.path = Path(directory) / f"{self.run_id}.jsonl"
 
     def emit(self, event: str, **fields) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(scrub({"event": event, "run_id": self.run_id,
-                                     "timestamp": time.time(), **fields})) + "\n")
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # session_id remains stable even when run_id is the resumed pipeline ID.
+        record = {"event":event, "run_id":self.run_id, "timestamp":time.time(),
+                  "agent":"single_agent", "stage":"turn", **trace_fields(), **fields,
+                  "session_id":self.run_id}
+        # Restrict permissions even when the process umask is permissive. A new
+        # random trace filename is chosen for every Trace instance.
+        fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os,'O_NOFOLLOW',0), 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as stream:
+            os.fchmod(stream.fileno(),0o600)
+            stream.write(json.dumps(scrub(record)) + "\n")
 
 
 def scrub(value):
