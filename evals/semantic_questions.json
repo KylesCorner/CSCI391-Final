@@ -1,0 +1,62 @@
+[
+  {
+    "id": "S01",
+    "expected_section": "glossary:gypsy-jazz",
+    "query": "What jazz style is associated with the Hot Club and acoustic strings?"
+  },
+  {
+    "id": "S02",
+    "expected_section": "glossary:bebop",
+    "query": "Which jazz style emphasizes rapid tempos and complex harmonies?"
+  },
+  {
+    "id": "S03",
+    "expected_section": "glossary:bossa-nova",
+    "query": "Explain bossa nova."
+  },
+  {
+    "id": "S04",
+    "expected_section": "glossary:scrobbler",
+    "query": "What is a scrobbler?"
+  },
+  {
+    "id": "S05",
+    "expected_section": "musicbrainz_api:recording-search-artist-field",
+    "query": "Which search field restricts recordings by artist?"
+  },
+  {
+    "id": "S06",
+    "expected_section": "musicbrainz_api:releases-and-release-groups",
+    "query": "How do releases differ from release groups?"
+  },
+  {
+    "id": "S07",
+    "expected_section": "musicbrainz_api:lookup-a-recording-by-mbid",
+    "query": "How can I retrieve a recording using its identifier?"
+  },
+  {
+    "id": "S08",
+    "expected_section": "listenbrainz_api:recent-listening-history",
+    "query": "How do I retrieve recent plays?"
+  },
+  {
+    "id": "S09",
+    "expected_section": "listenbrainz_api:user-listening-statistics",
+    "query": "How can I get aggregate listening statistics?"
+  },
+  {
+    "id": "S10",
+    "expected_section": "listenbrainz_playlists:create-playlist-in-jspf",
+    "query": "What format is used to create playlists?"
+  },
+  {
+    "id": "S11",
+    "expected_section": "listenbrainz_playlists:remove-items-from-playlist",
+    "query": "How are tracks removed from a playlist?"
+  },
+  {
+    "id": "S12",
+    "expected_section": "listenbrainz_radio:lb-radio-difficulty-modes",
+    "query": "What are the radio difficulty settings?"
+  }
+]

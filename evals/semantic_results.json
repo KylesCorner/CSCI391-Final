@@ -1,0 +1,694 @@
+{
+  "fixed_vector": {
+    "recall_at_k": 0.8333333333333334,
+    "k": 3,
+    "rows": [
+      {
+        "id": "S01",
+        "expected_section": "glossary:gypsy-jazz",
+        "hit": true,
+        "retrieved": [
+          [
+            "glossary:swing",
+            "glossary:big-band",
+            "glossary:gypsy-jazz",
+            "glossary:bebop",
+            "glossary:cool-jazz"
+          ],
+          [
+            "glossary:dixieland",
+            "glossary:new-orleans-jazz",
+            "glossary:latin-jazz",
+            "glossary:bossa-nova",
+            "glossary:samba",
+            "glossary:blues"
+          ],
+          [
+            "glossary:bebop",
+            "glossary:cool-jazz",
+            "glossary:hard-bop",
+            "glossary:free-jazz",
+            "glossary:ragtime",
+            "glossary:dixieland",
+            "glossary:new-orleans-jazz"
+          ]
+        ]
+      },
+      {
+        "id": "S02",
+        "expected_section": "glossary:bebop",
+        "hit": true,
+        "retrieved": [
+          [
+            "glossary:dixieland",
+            "glossary:new-orleans-jazz",
+            "glossary:latin-jazz",
+            "glossary:bossa-nova",
+            "glossary:samba",
+            "glossary:blues"
+          ],
+          [
+            "glossary:swing",
+            "glossary:big-band",
+            "glossary:gypsy-jazz",
+            "glossary:bebop",
+            "glossary:cool-jazz"
+          ],
+          [
+            "glossary:bebop",
+            "glossary:cool-jazz",
+            "glossary:hard-bop",
+            "glossary:free-jazz",
+            "glossary:ragtime",
+            "glossary:dixieland",
+            "glossary:new-orleans-jazz"
+          ]
+        ]
+      },
+      {
+        "id": "S03",
+        "expected_section": "glossary:bossa-nova",
+        "hit": true,
+        "retrieved": [
+          [
+            "glossary:dixieland",
+            "glossary:new-orleans-jazz",
+            "glossary:latin-jazz",
+            "glossary:bossa-nova",
+            "glossary:samba",
+            "glossary:blues"
+          ],
+          [
+            "glossary:swing",
+            "glossary:big-band",
+            "glossary:gypsy-jazz",
+            "glossary:bebop",
+            "glossary:cool-jazz"
+          ],
+          [
+            "glossary:samba",
+            "glossary:blues",
+            "glossary:fusion",
+            "glossary:funk",
+            "glossary:soul",
+            "glossary:ambient"
+          ]
+        ]
+      },
+      {
+        "id": "S04",
+        "expected_section": "glossary:scrobbler",
+        "hit": true,
+        "retrieved": [
+          [
+            "glossary:cover-version",
+            "glossary:scrobbler"
+          ],
+          [
+            "glossary:ep",
+            "glossary:lp",
+            "glossary:remix",
+            "glossary:live-recording",
+            "glossary:cover-version",
+            "glossary:scrobbler"
+          ],
+          [
+            "listenbrainz_playlists:create-playlist-in-jspf",
+            "listenbrainz_playlists:add-items-to-playlist"
+          ]
+        ]
+      },
+      {
+        "id": "S05",
+        "expected_section": "musicbrainz_api:recording-search-artist-field",
+        "hit": true,
+        "retrieved": [
+          [
+            "musicbrainz_api:musicbrainz-rate-limit-and-user-agent",
+            "musicbrainz_api:recording-search-artist-field",
+            "musicbrainz_api:recording-title-search-field"
+          ],
+          [
+            "listenbrainz:discovery",
+            "listenbrainz:musicbrainz",
+            "listenbrainz:playlist-creation"
+          ],
+          [
+            "musicbrainz_api:recording-title-search-field",
+            "musicbrainz_api:lookup-a-recording-by-mbid",
+            "musicbrainz_api:artist-relationships-and-artist-rels"
+          ]
+        ]
+      },
+      {
+        "id": "S06",
+        "expected_section": "musicbrainz_api:releases-and-release-groups",
+        "hit": true,
+        "retrieved": [
+          [
+            "musicbrainz_api:artist-relationships-and-artist-rels",
+            "musicbrainz_api:releases-and-release-groups",
+            "musicbrainz_api:browse-versus-search-versus-lookup"
+          ],
+          [
+            "glossary:ep",
+            "glossary:lp",
+            "glossary:remix",
+            "glossary:live-recording",
+            "glossary:cover-version",
+            "glossary:scrobbler"
+          ],
+          [
+            "glossary:focus-music",
+            "glossary:study-music",
+            "glossary:b-side",
+            "glossary:ep",
+            "glossary:lp"
+          ]
+        ]
+      },
+      {
+        "id": "S07",
+        "expected_section": "musicbrainz_api:lookup-a-recording-by-mbid",
+        "hit": false,
+        "retrieved": [
+          [
+            "listenbrainz_radio:genre-matching-is-not-recording-verification"
+          ],
+          [
+            "musicbrainz_api:musicbrainz-rate-limit-and-user-agent",
+            "musicbrainz_api:recording-search-artist-field",
+            "musicbrainz_api:recording-title-search-field"
+          ],
+          [
+            "listenbrainz:discovery",
+            "listenbrainz:musicbrainz",
+            "listenbrainz:playlist-creation"
+          ]
+        ]
+      },
+      {
+        "id": "S08",
+        "expected_section": "listenbrainz_api:recent-listening-history",
+        "hit": false,
+        "retrieved": [
+          [
+            "listenbrainz_playlists:remove-items-from-playlist",
+            "listenbrainz_playlists:retrieve-full-playlist-detail",
+            "listenbrainz_playlists:export-playlist",
+            "listenbrainz_playlists:playlist-ownership-and-privacy"
+          ],
+          [
+            "listenbrainz_playlists:add-items-to-playlist",
+            "listenbrainz_playlists:remove-items-from-playlist",
+            "listenbrainz_playlists:retrieve-full-playlist-detail"
+          ],
+          [
+            "listenbrainz:listening-api",
+            "listenbrainz:discovery"
+          ]
+        ]
+      },
+      {
+        "id": "S09",
+        "expected_section": "listenbrainz_api:user-listening-statistics",
+        "hit": true,
+        "retrieved": [
+          [
+            "listenbrainz_api:recent-listening-history",
+            "listenbrainz_api:user-listening-statistics",
+            "listenbrainz_api:collaborative-recommendations",
+            "listenbrainz_api:connected-music-services"
+          ],
+          [
+            "listenbrainz:listening-api",
+            "listenbrainz:discovery"
+          ],
+          [
+            "glossary:cover-version",
+            "glossary:scrobbler"
+          ]
+        ]
+      },
+      {
+        "id": "S10",
+        "expected_section": "listenbrainz_playlists:create-playlist-in-jspf",
+        "hit": true,
+        "retrieved": [
+          [
+            "listenbrainz_playlists:create-playlist-in-jspf",
+            "listenbrainz_playlists:add-items-to-playlist"
+          ],
+          [
+            "listenbrainz:musicbrainz",
+            "listenbrainz:playlist-creation",
+            "listenbrainz:export-to-streaming-services"
+          ],
+          [
+            "listenbrainz_playlists:remove-items-from-playlist",
+            "listenbrainz_playlists:retrieve-full-playlist-detail",
+            "listenbrainz_playlists:export-playlist",
+            "listenbrainz_playlists:playlist-ownership-and-privacy"
+          ]
+        ]
+      },
+      {
+        "id": "S11",
+        "expected_section": "listenbrainz_playlists:remove-items-from-playlist",
+        "hit": true,
+        "retrieved": [
+          [
+            "listenbrainz_playlists:add-items-to-playlist",
+            "listenbrainz_playlists:remove-items-from-playlist",
+            "listenbrainz_playlists:retrieve-full-playlist-detail"
+          ],
+          [
+            "listenbrainz:musicbrainz",
+            "listenbrainz:playlist-creation",
+            "listenbrainz:export-to-streaming-services"
+          ],
+          [
+            "listenbrainz_playlists:export-playlist",
+            "listenbrainz_playlists:playlist-ownership-and-privacy"
+          ]
+        ]
+      },
+      {
+        "id": "S12",
+        "expected_section": "listenbrainz_radio:lb-radio-difficulty-modes",
+        "hit": true,
+        "retrieved": [
+          [
+            "listenbrainz_radio:lb-radio-explore-endpoint",
+            "listenbrainz_radio:lb-radio-difficulty-modes"
+          ],
+          [
+            "listenbrainz_radio:lb-radio-difficulty-modes",
+            "listenbrainz_radio:lb-radio-tag-recording-pool",
+            "listenbrainz_radio:genre-matching-is-not-recording-verification"
+          ],
+          [
+            "listenbrainz:listening-api",
+            "listenbrainz:discovery"
+          ]
+        ]
+      }
+    ]
+  },
+  "section_vector": {
+    "recall_at_k": 1.0,
+    "k": 3,
+    "rows": [
+      {
+        "id": "S01",
+        "expected_section": "glossary:gypsy-jazz",
+        "hit": true,
+        "retrieved": [
+          [
+            "glossary:gypsy-jazz"
+          ],
+          [
+            "glossary:dixieland"
+          ],
+          [
+            "glossary:swing"
+          ]
+        ]
+      },
+      {
+        "id": "S02",
+        "expected_section": "glossary:bebop",
+        "hit": true,
+        "retrieved": [
+          [
+            "glossary:bebop"
+          ],
+          [
+            "glossary:gypsy-jazz"
+          ],
+          [
+            "glossary:swing"
+          ]
+        ]
+      },
+      {
+        "id": "S03",
+        "expected_section": "glossary:bossa-nova",
+        "hit": true,
+        "retrieved": [
+          [
+            "glossary:bossa-nova"
+          ],
+          [
+            "glossary:samba"
+          ],
+          [
+            "glossary:swing"
+          ]
+        ]
+      },
+      {
+        "id": "S04",
+        "expected_section": "glossary:scrobbler",
+        "hit": true,
+        "retrieved": [
+          [
+            "glossary:scrobbler"
+          ],
+          [
+            "listenbrainz_api:recent-listening-history"
+          ],
+          [
+            "glossary:ragtime"
+          ]
+        ]
+      },
+      {
+        "id": "S05",
+        "expected_section": "musicbrainz_api:recording-search-artist-field",
+        "hit": true,
+        "retrieved": [
+          [
+            "musicbrainz_api:recording-search-artist-field"
+          ],
+          [
+            "musicbrainz_api:recording-title-search-field"
+          ],
+          [
+            "listenbrainz_radio:genre-matching-is-not-recording-verification"
+          ]
+        ]
+      },
+      {
+        "id": "S06",
+        "expected_section": "musicbrainz_api:releases-and-release-groups",
+        "hit": true,
+        "retrieved": [
+          [
+            "musicbrainz_api:releases-and-release-groups"
+          ],
+          [
+            "glossary:ep"
+          ],
+          [
+            "glossary:lp"
+          ]
+        ]
+      },
+      {
+        "id": "S07",
+        "expected_section": "musicbrainz_api:lookup-a-recording-by-mbid",
+        "hit": true,
+        "retrieved": [
+          [
+            "listenbrainz:musicbrainz"
+          ],
+          [
+            "musicbrainz_api:lookup-a-recording-by-mbid"
+          ],
+          [
+            "musicbrainz_api:recording-title-search-field"
+          ]
+        ]
+      },
+      {
+        "id": "S08",
+        "expected_section": "listenbrainz_api:recent-listening-history",
+        "hit": true,
+        "retrieved": [
+          [
+            "listenbrainz_playlists:retrieve-full-playlist-detail"
+          ],
+          [
+            "listenbrainz_api:recent-listening-history"
+          ],
+          [
+            "listenbrainz:listening-api"
+          ]
+        ]
+      },
+      {
+        "id": "S09",
+        "expected_section": "listenbrainz_api:user-listening-statistics",
+        "hit": true,
+        "retrieved": [
+          [
+            "listenbrainz_api:user-listening-statistics"
+          ],
+          [
+            "listenbrainz:listening-api"
+          ],
+          [
+            "listenbrainz_api:recent-listening-history"
+          ]
+        ]
+      },
+      {
+        "id": "S10",
+        "expected_section": "listenbrainz_playlists:create-playlist-in-jspf",
+        "hit": true,
+        "retrieved": [
+          [
+            "listenbrainz_playlists:create-playlist-in-jspf"
+          ],
+          [
+            "listenbrainz:playlist-creation"
+          ],
+          [
+            "listenbrainz_playlists:add-items-to-playlist"
+          ]
+        ]
+      },
+      {
+        "id": "S11",
+        "expected_section": "listenbrainz_playlists:remove-items-from-playlist",
+        "hit": true,
+        "retrieved": [
+          [
+            "listenbrainz_playlists:remove-items-from-playlist"
+          ],
+          [
+            "listenbrainz_playlists:playlist-ownership-and-privacy"
+          ],
+          [
+            "listenbrainz_playlists:retrieve-full-playlist-detail"
+          ]
+        ]
+      },
+      {
+        "id": "S12",
+        "expected_section": "listenbrainz_radio:lb-radio-difficulty-modes",
+        "hit": true,
+        "retrieved": [
+          [
+            "listenbrainz_radio:lb-radio-difficulty-modes"
+          ],
+          [
+            "listenbrainz:discovery"
+          ],
+          [
+            "listenbrainz_radio:lb-radio-explore-endpoint"
+          ]
+        ]
+      }
+    ]
+  },
+  "section_hybrid": {
+    "recall_at_k": 0.9166666666666666,
+    "k": 3,
+    "rows": [
+      {
+        "id": "S01",
+        "expected_section": "glossary:gypsy-jazz",
+        "hit": true,
+        "retrieved": [
+          [
+            "glossary:gypsy-jazz"
+          ],
+          [
+            "glossary:cool-jazz"
+          ],
+          [
+            "glossary:hard-bop"
+          ]
+        ]
+      },
+      {
+        "id": "S02",
+        "expected_section": "glossary:bebop",
+        "hit": true,
+        "retrieved": [
+          [
+            "glossary:bebop"
+          ],
+          [
+            "glossary:gypsy-jazz"
+          ],
+          [
+            "glossary:ragtime"
+          ]
+        ]
+      },
+      {
+        "id": "S03",
+        "expected_section": "glossary:bossa-nova",
+        "hit": true,
+        "retrieved": [
+          [
+            "glossary:bossa-nova"
+          ],
+          [
+            "glossary:samba"
+          ],
+          [
+            "glossary:swing"
+          ]
+        ]
+      },
+      {
+        "id": "S04",
+        "expected_section": "glossary:scrobbler",
+        "hit": true,
+        "retrieved": [
+          [
+            "glossary:scrobbler"
+          ],
+          [
+            "listenbrainz_playlists:create-playlist-in-jspf"
+          ],
+          [
+            "musicbrainz_api:recording-search-artist-field"
+          ]
+        ]
+      },
+      {
+        "id": "S05",
+        "expected_section": "musicbrainz_api:recording-search-artist-field",
+        "hit": true,
+        "retrieved": [
+          [
+            "musicbrainz_api:recording-search-artist-field"
+          ],
+          [
+            "musicbrainz_api:recording-title-search-field"
+          ],
+          [
+            "listenbrainz:musicbrainz"
+          ]
+        ]
+      },
+      {
+        "id": "S06",
+        "expected_section": "musicbrainz_api:releases-and-release-groups",
+        "hit": true,
+        "retrieved": [
+          [
+            "musicbrainz_api:releases-and-release-groups"
+          ],
+          [
+            "glossary:lp"
+          ],
+          [
+            "glossary:ep"
+          ]
+        ]
+      },
+      {
+        "id": "S07",
+        "expected_section": "musicbrainz_api:lookup-a-recording-by-mbid",
+        "hit": false,
+        "retrieved": [
+          [
+            "listenbrainz_playlists:retrieve-full-playlist-detail"
+          ],
+          [
+            "listenbrainz:musicbrainz"
+          ],
+          [
+            "glossary:live-recording"
+          ]
+        ]
+      },
+      {
+        "id": "S08",
+        "expected_section": "listenbrainz_api:recent-listening-history",
+        "hit": true,
+        "retrieved": [
+          [
+            "listenbrainz_playlists:retrieve-full-playlist-detail"
+          ],
+          [
+            "listenbrainz_api:recent-listening-history"
+          ],
+          [
+            "listenbrainz:listening-api"
+          ]
+        ]
+      },
+      {
+        "id": "S09",
+        "expected_section": "listenbrainz_api:user-listening-statistics",
+        "hit": true,
+        "retrieved": [
+          [
+            "listenbrainz_api:user-listening-statistics"
+          ],
+          [
+            "listenbrainz:listening-api"
+          ],
+          [
+            "listenbrainz_api:collaborative-recommendations"
+          ]
+        ]
+      },
+      {
+        "id": "S10",
+        "expected_section": "listenbrainz_playlists:create-playlist-in-jspf",
+        "hit": true,
+        "retrieved": [
+          [
+            "listenbrainz_playlists:create-playlist-in-jspf"
+          ],
+          [
+            "listenbrainz_playlists:retrieve-full-playlist-detail"
+          ],
+          [
+            "listenbrainz_playlists:add-items-to-playlist"
+          ]
+        ]
+      },
+      {
+        "id": "S11",
+        "expected_section": "listenbrainz_playlists:remove-items-from-playlist",
+        "hit": true,
+        "retrieved": [
+          [
+            "listenbrainz_playlists:remove-items-from-playlist"
+          ],
+          [
+            "listenbrainz_playlists:add-items-to-playlist"
+          ],
+          [
+            "listenbrainz_playlists:playlist-ownership-and-privacy"
+          ]
+        ]
+      },
+      {
+        "id": "S12",
+        "expected_section": "listenbrainz_radio:lb-radio-difficulty-modes",
+        "hit": true,
+        "retrieved": [
+          [
+            "listenbrainz_radio:lb-radio-difficulty-modes"
+          ],
+          [
+            "listenbrainz:discovery"
+          ],
+          [
+            "listenbrainz_radio:lb-radio-tag-recording-pool"
+          ]
+        ]
+      }
+    ]
+  }
+}

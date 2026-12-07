@@ -276,6 +276,8 @@ def runtime_agent(agent_factory, *, mode, offline_model="scripted", **kwargs):
                 options = dict(kwargs, local=model, cloud=None, brainz=brainz, wikipedia=wiki,
                                music=music, approve=None)
                 # A caller cannot smuggle persistent episodic memory into offline mode.
+                options.pop("semantic", None)
+                options.pop("enable_semantic", None)
                 options.pop("episodic", None)
                 options.pop("enable_episodic", None)
                 with agent_factory(**options) as agent:
