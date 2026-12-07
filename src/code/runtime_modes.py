@@ -44,7 +44,17 @@ def matches(value, expected):
 
 class FixtureBrainz:
     """Small, explicitly synthetic data set behind the normal tool contract."""
+    def __init__(self, fault=None):
+        self.fault = fault
+
     def execute_tool(self, name, arguments):
+        result = self._execute_tool(name, arguments)
+        if self.fault is not None:
+            provider = "MusicBrainz" if name.startswith("musicbrainz_") else "ListenBrainz"
+            return self.fault.apply_read(result, provider)
+        return result
+
+    def _execute_tool(self, name, arguments):
         a = arguments
         if not isinstance(a, dict):
             return unavailable(name, "Invalid fixture arguments", "input")
@@ -88,6 +98,9 @@ class FixtureBrainz:
 
 
 class FixtureWikipedia:
+    def __init__(self, fault=None):
+        self.fault = fault
+
     def discovered_definitions(self):
         # Explicit fixture-only subset. No MCP discovery or subprocess.
         from wikipedia_tools import tool_definitions
@@ -97,7 +110,8 @@ class FixtureWikipedia:
 
     def execute_tool(self, name, arguments):
         if name == "wikipedia_summary" and matches(arguments.get("title"), ARTIST):
-            return ok(name, {"title": ARTIST, "source_url": WIKI_URL, "result": WIKI_TEXT})
+            result = ok(name, {"title": ARTIST, "source_url": WIKI_URL, "result": WIKI_TEXT})
+            return self.fault.apply_read(result, "Wikipedia") if self.fault is not None else result
         return unavailable(name)
 
     def close(self):
@@ -131,6 +145,9 @@ class ScriptedFixtureModel:
     cases = {CATALOG_PROMPT: "catalog", MISS_PROMPT: "catalog", LISTEN_PROMPT: "listening",
              WIKI_PROMPT: "history", WRITE_PROMPT: "library"}
 
+    def __init__(self, fault=None):
+        self.fault = fault
+
     def generate(self, prompt, *, system=None):
         if system is None:
             domain = next((d for p, d in self.cases.items() if prompt.endswith(json.dumps(p))), "none")
@@ -147,6 +164,10 @@ class ScriptedFixtureModel:
         raise ValueError("Scripted offline model does not implement this inference task")
 
     def chat(self, messages, *, tools=None):
+        result = self._chat(messages, tools=tools)
+        return self.fault.apply_model(result) if self.fault is not None else result
+
+    def _chat(self, messages, *, tools=None):
         index = max(i for i, m in enumerate(messages) if m.get("role") == "user")
         prompt = messages[index]["content"]
         observations = [m for m in messages[index+1:] if m.get("role") == "tool"]
@@ -250,25 +271,34 @@ class LoopbackOllama:
 
 
 @contextmanager
-def runtime_agent(agent_factory, *, mode, offline_model="scripted", **kwargs):
+def runtime_agent(agent_factory, *, mode, offline_model="scripted", fault=None, retries=True, **kwargs):
     """Construct the existing agent with live or isolated fixture dependencies."""
+    if fault is not None and (mode != "offline" or offline_model != "scripted"):
+        raise ValueError("Fault injection requires scripted offline mode")
     if mode == "online":
         with agent_factory(**kwargs) as agent:
-            agent.trace.emit("runtime_mode", mode="online", provider="live", inference="configured")
+            if not retries:
+                from provider_retry import RetryPolicy
+                for provider in (agent.brainz, agent.wikipedia):
+                    if hasattr(provider, "retry_policy"):
+                        provider.retry_policy = RetryPolicy(max_attempts=1)
+            agent.trace.emit("runtime_mode", mode="online", provider="live", inference="configured", direct_http_retries=retries)
             yield agent
         return
     if mode != "offline" or offline_model not in ("scripted", "ollama"):
         raise ValueError("Invalid runtime mode/model")
     from music_tools import MusicTools
-    model = ScriptedFixtureModel() if offline_model == "scripted" else LoopbackOllama()
+    from fault_injection import FaultController
+    controller = FaultController(fault, retries=retries) if fault is not None else None
+    model = ScriptedFixtureModel(controller) if offline_model == "scripted" else LoopbackOllama()
     # HistoryPreferences reads LISTENBRAINZ_USER. Only the synthetic account
     # may be visible during an offline CLI run; restore the process env after.
     old = {key: os.environ.get(key) for key in ("LISTENBRAINZ_USER", "ENCORE_USER_ID")}
     try:
         os.environ.update({key: ACCOUNT for key in old})
         with TemporaryDirectory(prefix="encore-offline-") as tmp:
-            brainz = FixtureBrainz()
-            wiki = FixtureWikipedia()
+            brainz = FixtureBrainz(controller)
+            wiki = FixtureWikipedia(controller)
             music = MusicTools(brainz, memory_path=Path(tmp) / "memory.sqlite3", user_id=ACCOUNT)
             try:
                 # Deny all writes (including local preference mutations).
@@ -282,9 +312,14 @@ def runtime_agent(agent_factory, *, mode, offline_model="scripted", **kwargs):
                 options.pop("enable_episodic", None)
                 with agent_factory(**options) as agent:
                     agent.runtime_mode = "offline"
+                    if controller is not None:
+                        controller.trace = agent.trace
+                        agent.trace.emit("fault_config", fault=fault, synthetic=True, retries=retries)
                     agent.trace.emit("runtime_mode", mode="offline", provider="synthetic_fixture",
-                                     inference=offline_model, writes="denied", persistent_memory=False)
+                                     inference=offline_model, writes="denied", persistent_memory=False, direct_http_retries=retries)
                     yield agent
+                    if controller is not None and not controller.triggered:
+                        agent.trace.emit("fault_not_triggered", fault=fault, reason="no_eligible_fixture_action")
             finally:
                 music.close()
                 wiki.close()

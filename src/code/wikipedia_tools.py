@@ -19,6 +19,7 @@ import httpx
 from dotenv import load_dotenv
 from mcp_client import WikipediaMCP, ALLOWLIST, decode as _decode
 from tool_result import failure
+from provider_retry import RetryCooldown, RetryPolicy, read_json
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -110,6 +111,9 @@ class WikipediaTools:
 
     def __init__(self, timeout: float = 30.0, *, trace=None, session_factory=None):
         self.timeout = timeout
+        self.retry_trace = trace
+        self.retry_policy = RetryPolicy()
+        self.retry_cooldown = RetryCooldown()
         self.mcp = WikipediaMCP(self._server_params, timeout=timeout, trace=trace,
                                 session_factory=session_factory)
 
@@ -367,10 +371,11 @@ class WikipediaTools:
             f"feed/onthisday/all/{month:02d}/{day:02d}"
         )
 
-        response = self._http.get(url)
-        response.raise_for_status()
-
-        feed = response.json()
+        feed = read_json(lambda: self._http.get(url), provider="Wikipedia",
+                         trace=getattr(self, "retry_trace", None),
+                         policy=getattr(self, "retry_policy", None),
+                         timeout_seconds=self.timeout, expected_type=dict,
+                         cooldown=getattr(self, "retry_cooldown", None))
 
         matches: list[dict[str, Any]] = []
         seen: set[tuple[Any, str]] = set()

@@ -26,6 +26,7 @@ from procedural_memory import load_prompts
 from semantic import SemanticStore, INDEX
 from working_memory import CompressionConfig, compress_context
 from session_context import SessionContext
+from artist_fallback import ArtistFallbackGuard
 from playlist_access import (DETAIL_TOOL, DETAIL_SCHEMA, LISTING_DESCRIPTION, APPEND_GUIDANCE,
                              PlaylistResponseError, metadata_only, get_playlist_contents)
 from account_access import (ACCOUNT_TOOL, ACCOUNT_SCHEMA,
@@ -282,6 +283,12 @@ class EncoreAgent:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt cannot be empty")
         self.session_context.observe_request(prompt)
+        # Provider trace follows the current agent trace (also when injected tests
+        # replace the trace after construction). No raw provider payload is logged.
+        if hasattr(self.brainz, "retry_trace"):
+            self.brainz.retry_trace = self.trace
+        if hasattr(self.wikipedia, "retry_trace"):
+            self.wikipedia.retry_trace = self.trace
         if getattr(self, "runtime_mode", "online") == "offline" or self.episodic is not None or self.session_context.private:
             allow_cloud = False
         if deep and not allow_cloud:
@@ -475,6 +482,8 @@ class EncoreAgent:
                 available.append(CLOUD_TOOL)
             return available
 
+        artist_guard = ArtistFallbackGuard(prompt if not workflow else "", self.trace)
+
         def execute_one(name, arguments, *, expected_artist=None):
             nonlocal used_openai
             if name == "consult_openai":
@@ -494,6 +503,10 @@ class EncoreAgent:
                 invalid = self.registry.argument_error(name, effective)
                 if invalid is not None:
                     return workflow.observe(name, effective, {**invalid, 'effective_arguments': effective}) if workflow else invalid
+                if not workflow:
+                    blocked = artist_guard.before(name, effective)
+                    if blocked is not None:
+                        return blocked
                 if not self.registry.metadata(name).read_only:
                     denial = self.session_context.denial(name)
                     if denial:
@@ -521,6 +534,7 @@ class EncoreAgent:
                         self.trace.emit("history_preferences", **history_evidence.preferences.summary())
                 else:
                     result = self.registry.execute_tool(name, arguments)
+                    result = artist_guard.observe(name, arguments, result)
                 self.music.observe(name, result)
             evidence.append({"tool": name, "result": result})
             return result
@@ -571,7 +585,10 @@ class EncoreAgent:
                             matched_recordings=len(history_evidence.matched()),
                             status=result.status.value, month=history_evidence.month, day=history_evidence.day,
                             source_count=len(result.sources), sources=list(result.sources))
-        elif deep and not account_read and not used_openai and result.status in {RunStatus.ANSWERED, RunStatus.LOW_CONFIDENCE}:
+        elif (deep and not account_read and not used_openai
+              and not any((row.get("result", {}).get("error_details") or {}).get("outcome_unknown") is True
+                          for row in result.tool_log)
+              and result.status in {RunStatus.ANSWERED, RunStatus.LOW_CONFIDENCE}):
             try:
                 result.answer = self._consult_openai(prompt, prompt, result.tool_log)
                 used_openai = True
@@ -632,6 +649,16 @@ class EncoreAgent:
                 # Evidence extraction errors are also validator infrastructure failures.
                 self.trace.emit("validator_error", stage="evidence", error_type=type(exc).__name__, fail_open=True)
                 validation_trace.emit("validator_outcome", outcome="fail_open", revisions=0)
+        if (artist_guard.no_safe_results and result.status in {RunStatus.ANSWERED, RunStatus.LOW_CONFIDENCE}
+                and not any((row.get("result", {}).get("error_details") or {}).get("outcome_unknown") is True
+                            for row in result.tool_log)):
+            result.answer = ("I could not retrieve verified recordings credited to the requested artist. "
+                             "I did not substitute recordings that merely share the artist's name. "
+                             "The catalog retrieval failed; no matching recordings were established by this turn.")
+            result.status = RunStatus.LOW_CONFIDENCE
+            result.confidence = "low"
+            result.sources = []
+            self.trace.emit("catalog_fallback_guard", status="withheld", reason="no_artist_matched_evidence")
         # Do not keep a rejected terminal draft in future model context, including
         # the original final_answer tool arguments. Retain earlier evidence calls.
         if result.final_answer != unvalidated and not workflow:
@@ -707,7 +734,7 @@ def main() -> None:
     args = parser.parse_args()
     from memory_admin import DEFAULT_PATH, MemoryAdminError, configured_user, run_admin
     if args.forget or args.memory:
-        if args.mode != "online" or args.offline_model is not None or args.prompt or args.interactive or args.deep:
+        if args.mode != "online" or args.offline_model is not None or args.prompt or args.interactive or args.deep or args.fault:
             parser.error("--forget/--memory are standalone local operations; do not combine with prompts, interactive, deep or offline mode")
         try:
             user_id = configured_user(os.environ)
@@ -800,6 +827,7 @@ def main() -> None:
 
     from runtime_modes import runtime_agent
     with runtime_agent(EncoreAgent, mode=args.mode, offline_model=args.offline_model or "scripted",
+                       fault=args.fault, retries=args.retries,
                        max_steps=args.max_steps, max_tool_calls=args.max_tool_calls,
                        approve=approve, history_composites=args.history_composites, planning=planning,
                        validator="validator" not in args.disable, enable_episodic=args.episodic, enable_semantic=args.semantic,

@@ -128,7 +128,7 @@ def test_online_factory_keeps_dependencies():
         def __exit__(self, *args): pass
     with runtime_agent(Agent, mode="online", max_steps=12) as agent:
         assert isinstance(agent, Agent)
-    assert events == [("runtime_mode", {"mode": "online", "provider": "live", "inference": "configured"})]
+    assert events == [("runtime_mode", {"mode": "online", "provider": "live", "inference": "configured", "direct_http_retries": True})]
 
 
 def full_agent():

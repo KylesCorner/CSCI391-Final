@@ -1,6 +1,8 @@
 """CLI feature defaults and ablation resolution."""
 import argparse
 
+from fault_injection import FAULTS
+
 def build_parser():
     parser = argparse.ArgumentParser(description="Encore music agent")
     parser.add_argument("prompt", nargs="*", help="Music research request")
@@ -13,10 +15,11 @@ def build_parser():
                         help="Live providers (default) or synthetic offline fixtures")
     parser.add_argument("--offline-model", choices=["scripted", "ollama"], default=None,
                         help="Offline inference: scripted fixture (default) or numeric loopback Ollama")
+    parser.add_argument("--fault", choices=FAULTS, default=None, help="Inject a deterministic fault (scripted offline only)")
     parser.add_argument("--compression-threshold", type=float, default=0.70, help="Estimated context utilization trigger (default: 0.70)")
     parser.add_argument("--compression-keep-recent", type=int, default=6, help="Preserve at least this many recent messages (default: 6)")
     parser.add_argument("--debug", action="store_true", help="Print tool calls")
-    parser.add_argument("--disable", action="append", choices=["semantic", "episodic", "compression", "working-memory", "planning", "validator", "history-composites"], default=[], help="Disable a default component (repeatable)")
+    parser.add_argument("--disable", action="append", choices=["semantic", "episodic", "compression", "working-memory", "planning", "validator", "history-composites", "retries"], default=[], help="Disable a default component (repeatable)")
     parser.add_argument("--max-steps", type=int, default=12, help="ReAct step budget (default: 12)")
     parser.add_argument("--max-tool-calls", type=int, default=16, help="Tool-call budget (default: 16)")
     parser.add_argument("--interactive", action="store_true", help="Keep an in-process conversation")
@@ -29,6 +32,9 @@ def build_parser():
 def resolve_features(parser, args, environ):
     disabled = set(args.disable)
     online = args.mode == "online"
+    args.retries = "retries" not in disabled
+    if args.fault is not None and (online or args.offline_model == "ollama"):
+        parser.error("--fault requires --mode offline with scripted inference")
     args.semantic = online and "semantic" not in disabled
     args.episodic = online and "episodic" not in disabled
     args.working_memory = not disabled.intersection({"compression", "working-memory"})

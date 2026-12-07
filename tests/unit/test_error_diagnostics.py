@@ -53,12 +53,12 @@ def test_read_timeout_details_preserve_phase_without_exposing_exception(brainz, 
     result = brainz.execute_tool("listenbrainz_recent_listens", {"username": "private-person"})
     assert result["error_category"] == "transient"
     assert result["error_details"] == {"service": "ListenBrainz", "operation": "read",
-        "exception_type": kind.__name__, "timeout_phase": phase, "timeout_seconds": 2.5, "attempt": 1}
+        "exception_type": kind.__name__, "timeout_phase": phase, "timeout_seconds": 2.5, "attempt": 3}
     assert "timed out" in result["error"]
     assert "does not establish a service outage" in result["error"]
     assert "private-person" not in json.dumps(result)
     assert "unconfigured-secret" not in json.dumps(result)
-    assert len(calls) == 1  # No new timeout retries introduced.
+    assert len(calls) == 3  # Bounded retry policy applies to GET, regardless of timeout phase.
 
 
 @pytest.mark.parametrize("kind", [httpx.ConnectError, httpx.ReadError, httpx.RemoteProtocolError])
@@ -77,8 +77,8 @@ def test_network_failure_identifies_exception_not_cause(brainz, kind):
 
 @pytest.mark.parametrize("status,category,attempts", [
     (400, "input", 1), (401, "fatal", 1), (403, "fatal", 1),
-    (404, "resource", 1), (408, "transient", 1), (429, "transient", 3),
-    (500, "transient", 1), (503, "transient", 3),
+    (404, "resource", 1), (408, "transient", 3), (429, "transient", 3),
+    (500, "transient", 3), (503, "transient", 3),
 ])
 def test_http_status_details_and_existing_retry_count(brainz, status, category, attempts):
     calls = []

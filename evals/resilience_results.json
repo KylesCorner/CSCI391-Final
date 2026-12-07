@@ -1,0 +1,459 @@
+{
+  "method": "synthetic transport + scripted executor; not LLM performance or live latency",
+  "external_network_calls": 0,
+  "cases": [
+    {
+      "scenario": "no-fault",
+      "retries": true,
+      "status": "answered",
+      "confidence": "high",
+      "steps": 3,
+      "logical_tool_calls": 3,
+      "injected_read_attempts": 0,
+      "simulated_wait_s": 0,
+      "fault_triggered": false,
+      "recording_mbid_retained": true,
+      "schema_recovered": false,
+      "recovery_events": []
+    },
+    {
+      "scenario": "http-429",
+      "retries": true,
+      "status": "answered",
+      "confidence": "high",
+      "steps": 3,
+      "logical_tool_calls": 3,
+      "injected_read_attempts": 2,
+      "simulated_wait_s": 2.0,
+      "fault_triggered": true,
+      "recording_mbid_retained": true,
+      "schema_recovered": false,
+      "recovery_events": [
+        {
+          "event": "fault_injected",
+          "fault": "http-429",
+          "provider": "MusicBrainz",
+          "tool": "musicbrainz_find_recordings",
+          "attempt": 1,
+          "synthetic": true
+        },
+        {
+          "event": "provider_retry",
+          "provider": "MusicBrainz",
+          "operation": "read",
+          "attempt": 1,
+          "next_attempt": 2,
+          "max_attempts": 3,
+          "status_code": 429,
+          "delay_s": 2.0,
+          "reason": "rate_limited"
+        },
+        {
+          "event": "provider_recovery",
+          "provider": "MusicBrainz",
+          "operation": "read",
+          "outcome": "recovered",
+          "attempts": 2,
+          "status_code": 200,
+          "total_delay_s": 2.0
+        }
+      ]
+    },
+    {
+      "scenario": "http-429",
+      "retries": false,
+      "status": "answered_low_confidence",
+      "confidence": "low",
+      "steps": 2,
+      "logical_tool_calls": 2,
+      "injected_read_attempts": 1,
+      "simulated_wait_s": 0,
+      "fault_triggered": true,
+      "recording_mbid_retained": false,
+      "schema_recovered": false,
+      "recovery_events": [
+        {
+          "event": "fault_injected",
+          "fault": "http-429",
+          "provider": "MusicBrainz",
+          "tool": "musicbrainz_find_recordings",
+          "attempt": 1,
+          "synthetic": true
+        },
+        {
+          "event": "provider_recovery",
+          "provider": "MusicBrainz",
+          "operation": "read",
+          "outcome": "exhausted",
+          "attempts": 1,
+          "status_code": 429,
+          "total_delay_s": 0.0
+        }
+      ]
+    },
+    {
+      "scenario": "http-503",
+      "retries": true,
+      "status": "answered",
+      "confidence": "high",
+      "steps": 3,
+      "logical_tool_calls": 3,
+      "injected_read_attempts": 2,
+      "simulated_wait_s": 1.0,
+      "fault_triggered": true,
+      "recording_mbid_retained": true,
+      "schema_recovered": false,
+      "recovery_events": [
+        {
+          "event": "fault_injected",
+          "fault": "http-503",
+          "provider": "MusicBrainz",
+          "tool": "musicbrainz_find_recordings",
+          "attempt": 1,
+          "synthetic": true
+        },
+        {
+          "event": "provider_retry",
+          "provider": "MusicBrainz",
+          "operation": "read",
+          "attempt": 1,
+          "next_attempt": 2,
+          "max_attempts": 3,
+          "status_code": 503,
+          "delay_s": 1.0,
+          "reason": "http_status"
+        },
+        {
+          "event": "provider_recovery",
+          "provider": "MusicBrainz",
+          "operation": "read",
+          "outcome": "recovered",
+          "attempts": 2,
+          "status_code": 200,
+          "total_delay_s": 1.0
+        }
+      ]
+    },
+    {
+      "scenario": "http-503",
+      "retries": false,
+      "status": "answered_low_confidence",
+      "confidence": "low",
+      "steps": 2,
+      "logical_tool_calls": 2,
+      "injected_read_attempts": 1,
+      "simulated_wait_s": 0,
+      "fault_triggered": true,
+      "recording_mbid_retained": false,
+      "schema_recovered": false,
+      "recovery_events": [
+        {
+          "event": "fault_injected",
+          "fault": "http-503",
+          "provider": "MusicBrainz",
+          "tool": "musicbrainz_find_recordings",
+          "attempt": 1,
+          "synthetic": true
+        },
+        {
+          "event": "provider_recovery",
+          "provider": "MusicBrainz",
+          "operation": "read",
+          "outcome": "exhausted",
+          "attempts": 1,
+          "status_code": 503,
+          "total_delay_s": 0.0
+        }
+      ]
+    },
+    {
+      "scenario": "timeout",
+      "retries": true,
+      "status": "answered",
+      "confidence": "high",
+      "steps": 3,
+      "logical_tool_calls": 3,
+      "injected_read_attempts": 2,
+      "simulated_wait_s": 1.0,
+      "fault_triggered": true,
+      "recording_mbid_retained": true,
+      "schema_recovered": false,
+      "recovery_events": [
+        {
+          "event": "fault_injected",
+          "fault": "timeout",
+          "provider": "MusicBrainz",
+          "tool": "musicbrainz_find_recordings",
+          "attempt": 1,
+          "synthetic": true
+        },
+        {
+          "event": "provider_retry",
+          "provider": "MusicBrainz",
+          "operation": "read",
+          "attempt": 1,
+          "next_attempt": 2,
+          "max_attempts": 3,
+          "status_code": null,
+          "delay_s": 1.0,
+          "reason": "transport"
+        },
+        {
+          "event": "provider_recovery",
+          "provider": "MusicBrainz",
+          "operation": "read",
+          "outcome": "recovered",
+          "attempts": 2,
+          "status_code": 200,
+          "total_delay_s": 1.0
+        }
+      ]
+    },
+    {
+      "scenario": "timeout",
+      "retries": false,
+      "status": "answered_low_confidence",
+      "confidence": "low",
+      "steps": 2,
+      "logical_tool_calls": 2,
+      "injected_read_attempts": 1,
+      "simulated_wait_s": 0,
+      "fault_triggered": true,
+      "recording_mbid_retained": false,
+      "schema_recovered": false,
+      "recovery_events": [
+        {
+          "event": "fault_injected",
+          "fault": "timeout",
+          "provider": "MusicBrainz",
+          "tool": "musicbrainz_find_recordings",
+          "attempt": 1,
+          "synthetic": true
+        },
+        {
+          "event": "provider_recovery",
+          "provider": "MusicBrainz",
+          "operation": "read",
+          "outcome": "exhausted",
+          "attempts": 1,
+          "status_code": null,
+          "total_delay_s": 0.0
+        }
+      ]
+    },
+    {
+      "scenario": "malformed-response",
+      "retries": true,
+      "status": "answered_low_confidence",
+      "confidence": "low",
+      "steps": 2,
+      "logical_tool_calls": 2,
+      "injected_read_attempts": 1,
+      "simulated_wait_s": 0,
+      "fault_triggered": true,
+      "recording_mbid_retained": false,
+      "schema_recovered": false,
+      "recovery_events": [
+        {
+          "event": "fault_injected",
+          "fault": "malformed-response",
+          "provider": "MusicBrainz",
+          "tool": "musicbrainz_find_recordings",
+          "attempt": 1,
+          "synthetic": true
+        },
+        {
+          "event": "provider_recovery",
+          "provider": "MusicBrainz",
+          "operation": "read",
+          "outcome": "not_retryable",
+          "attempts": 1,
+          "status_code": 200,
+          "total_delay_s": 0.0
+        }
+      ]
+    },
+    {
+      "scenario": "malformed-response",
+      "retries": false,
+      "status": "answered_low_confidence",
+      "confidence": "low",
+      "steps": 2,
+      "logical_tool_calls": 2,
+      "injected_read_attempts": 1,
+      "simulated_wait_s": 0,
+      "fault_triggered": true,
+      "recording_mbid_retained": false,
+      "schema_recovered": false,
+      "recovery_events": [
+        {
+          "event": "fault_injected",
+          "fault": "malformed-response",
+          "provider": "MusicBrainz",
+          "tool": "musicbrainz_find_recordings",
+          "attempt": 1,
+          "synthetic": true
+        },
+        {
+          "event": "provider_recovery",
+          "provider": "MusicBrainz",
+          "operation": "read",
+          "outcome": "not_retryable",
+          "attempts": 1,
+          "status_code": 200,
+          "total_delay_s": 0.0
+        }
+      ]
+    },
+    {
+      "scenario": "provider-unavailable",
+      "retries": true,
+      "status": "answered_low_confidence",
+      "confidence": "low",
+      "steps": 2,
+      "logical_tool_calls": 2,
+      "injected_read_attempts": 3,
+      "simulated_wait_s": 3.0,
+      "fault_triggered": true,
+      "recording_mbid_retained": false,
+      "schema_recovered": false,
+      "recovery_events": [
+        {
+          "event": "fault_injected",
+          "fault": "provider-unavailable",
+          "provider": "MusicBrainz",
+          "tool": "musicbrainz_find_recordings",
+          "attempt": 1,
+          "synthetic": true
+        },
+        {
+          "event": "provider_retry",
+          "provider": "MusicBrainz",
+          "operation": "read",
+          "attempt": 1,
+          "next_attempt": 2,
+          "max_attempts": 3,
+          "status_code": 503,
+          "delay_s": 1.0,
+          "reason": "http_status"
+        },
+        {
+          "event": "fault_injected",
+          "fault": "provider-unavailable",
+          "provider": "MusicBrainz",
+          "tool": "musicbrainz_find_recordings",
+          "attempt": 2,
+          "synthetic": true
+        },
+        {
+          "event": "provider_retry",
+          "provider": "MusicBrainz",
+          "operation": "read",
+          "attempt": 2,
+          "next_attempt": 3,
+          "max_attempts": 3,
+          "status_code": 503,
+          "delay_s": 2.0,
+          "reason": "http_status"
+        },
+        {
+          "event": "fault_injected",
+          "fault": "provider-unavailable",
+          "provider": "MusicBrainz",
+          "tool": "musicbrainz_find_recordings",
+          "attempt": 3,
+          "synthetic": true
+        },
+        {
+          "event": "provider_recovery",
+          "provider": "MusicBrainz",
+          "operation": "read",
+          "outcome": "exhausted",
+          "attempts": 3,
+          "status_code": 503,
+          "total_delay_s": 3.0
+        }
+      ]
+    },
+    {
+      "scenario": "provider-unavailable",
+      "retries": false,
+      "status": "answered_low_confidence",
+      "confidence": "low",
+      "steps": 2,
+      "logical_tool_calls": 2,
+      "injected_read_attempts": 1,
+      "simulated_wait_s": 0,
+      "fault_triggered": true,
+      "recording_mbid_retained": false,
+      "schema_recovered": false,
+      "recovery_events": [
+        {
+          "event": "fault_injected",
+          "fault": "provider-unavailable",
+          "provider": "MusicBrainz",
+          "tool": "musicbrainz_find_recordings",
+          "attempt": 1,
+          "synthetic": true
+        },
+        {
+          "event": "provider_recovery",
+          "provider": "MusicBrainz",
+          "operation": "read",
+          "outcome": "exhausted",
+          "attempts": 1,
+          "status_code": 503,
+          "total_delay_s": 0.0
+        }
+      ]
+    },
+    {
+      "scenario": "invalid-tool-arguments",
+      "retries": true,
+      "status": "answered",
+      "confidence": "high",
+      "steps": 3,
+      "logical_tool_calls": 3,
+      "injected_read_attempts": 0,
+      "simulated_wait_s": 0,
+      "fault_triggered": true,
+      "recording_mbid_retained": true,
+      "schema_recovered": true,
+      "recovery_events": [
+        {
+          "event": "fault_injected",
+          "fault": "invalid-tool-arguments",
+          "tool": "final_answer",
+          "removed_field": "status",
+          "synthetic": true
+        },
+        {
+          "event": "final_schema_recovery",
+          "step": 3,
+          "method": "missing_status_default"
+        }
+      ]
+    },
+    {
+      "scenario": "uncertain-write",
+      "status": "answered_low_confidence",
+      "mock_post_attempts": 1,
+      "duplicate_prevented": true,
+      "steps": 1,
+      "recovery_events": [
+        {
+          "event": "fault_injected",
+          "fault": "uncertain-write",
+          "synthetic": true,
+          "attempt": 1
+        },
+        {
+          "event": "write_outcome_unknown",
+          "step": 1,
+          "tool": "create_playlist",
+          "automatic_retry": false
+        }
+      ]
+    }
+  ]
+}

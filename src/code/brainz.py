@@ -13,6 +13,7 @@ from uuid import UUID
 import httpx
 from dotenv import load_dotenv
 from tool_result import ToolFailure, failure, request_failure
+from provider_retry import RetryCooldown, RetryPolicy, read_json
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
@@ -132,6 +133,9 @@ class BrainzTools:
     """Shared clients, rate limiting, and registered read-only tools."""
 
     def __init__(self, timeout: float = 20.0):
+        self.retry_trace = None
+        self.retry_policy = RetryPolicy()
+        self.retry_cooldown = RetryCooldown()
         contact = os.getenv("MUSICBRAINZ_CONTACT", "").strip()
         if not contact or contact == "your-real-email@example.com":
             raise ValueError("Set MUSICBRAINZ_CONTACT to your email or project URL in .env")
@@ -160,32 +164,24 @@ class BrainzTools:
             time.sleep(max(0.0, _MB_NEXT - time.monotonic()))
             _MB_NEXT = time.monotonic() + 1.1
 
-    def _get(self, service: str, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    def _get(self, service: str, path: str, params: dict[str, Any] | None = None) -> Any:
         client = self._mb if service == "MusicBrainz" else self._lb
-        for attempt in range(3):
+
+        def send():
             if service == "MusicBrainz":
                 self._throttle_musicbrainz()
-            try:
-                response = client.get(path, params=params)
-            except httpx.HTTPError as exc:
-                phase = next((name for kind, name in (
-                    (httpx.ConnectTimeout, "connect"), (httpx.WriteTimeout, "write"),
-                    (httpx.PoolTimeout, "pool")) if isinstance(exc, kind)), "read")
-                raise request_failure(service, "read", exc,
-                    timeout_seconds=client.timeout.as_dict()[phase], attempt=attempt + 1) from None
-            if response.status_code in (429, 502, 503, 504) and attempt < 2:
-                time.sleep(2 ** attempt)
-                continue
-            if response.is_error:
-                try:
-                    response.raise_for_status()
-                except httpx.HTTPStatusError as exc:
-                    raise request_failure(service, "read", exc, attempt=attempt + 1) from None
-            try:
-                return {} if response.status_code == 204 else response.json()
-            except ValueError as exc:
-                raise request_failure(service, "read", exc, attempt=attempt + 1) from None
-        raise RuntimeError(f"{service} request failed")
+            return client.get(path, params=params)
+
+        def timeout_for(exc):
+            phase = next((name for kind, name in (
+                (httpx.ConnectTimeout, "connect"), (httpx.WriteTimeout, "write"),
+                (httpx.PoolTimeout, "pool")) if isinstance(exc, kind)), "read")
+            return client.timeout.as_dict()[phase]
+
+        return read_json(send, provider=service, trace=getattr(self, "retry_trace", None),
+                         policy=getattr(self, "retry_policy", None), timeout_seconds=timeout_for,
+                         expected_type=dict if service == "MusicBrainz" else (dict, list),
+                         cooldown=getattr(self, "retry_cooldown", None))
 
     # --- MusicBrainz ---
     def musicbrainz_search_artists(self, query: str, limit: int = 5) -> dict[str, Any]:
@@ -223,12 +219,39 @@ class BrainzTools:
         seen_ids, seen_titles = set(), set()
         offset = 0
         total = None
-        for _ in range(3):
-            page = self._get("MusicBrainz", "recording", {
-                "query": f"arid:{artist_mbid}", "limit": 100, "offset": offset, "fmt": "json",
-            })
+        fallback = False
+        for page_index in range(3):
+            try:
+                page = self._get("MusicBrainz", "recording", {
+                    "query": f"arid:{artist_mbid}", "limit": 100, "offset": offset, "fmt": "json",
+                })
+            except ToolFailure as exc:
+                # A browse lookup uses the SAME resolved artist MBID. Never turn
+                # an artist request into a bare recording-title search, and never
+                # bypass rate limits or a Retry-After exceeding the wait budget.
+                status = exc.details.get("status_code")
+                cooldown = getattr(self, "retry_cooldown", None)
+                if (getattr(self, "retry_policy", RetryPolicy()).max_attempts == 1
+                        or (cooldown is not None and cooldown.remaining("MusicBrainz") is not None)
+                        or page_index != 0 or exc.category != "transient"
+                        or getattr(exc, "retry_outcome", None) != "exhausted"
+                        or status not in {None, 408, 500, 502, 503, 504}):
+                    raise
+                fallback = True
+                trace = getattr(self, "retry_trace", None)
+                if trace is not None:
+                    trace.emit("catalog_fallback", strategy="artist_mbid_browse", status="attempted")
+                try:
+                    page = self._get("MusicBrainz", "recording", {
+                        "artist": artist_mbid, "inc": "artist-credits", "limit": 100,
+                        "offset": 0, "fmt": "json",
+                    })
+                except ToolFailure:
+                    if trace is not None:
+                        trace.emit("catalog_fallback", strategy="artist_mbid_browse", status="error")
+                    raise
             rows = page.get("recordings", [])
-            total = page.get("count", total)
+            total = page.get("recording-count", page.get("count", total))
             if not rows:
                 break
             scanned = 0
@@ -245,14 +268,18 @@ class BrainzTools:
                 if len(recordings) == limit:
                     break
             offset += scanned
-            if len(recordings) == limit or (total is not None and offset >= total):
+            if fallback or len(recordings) == limit or (total is not None and offset >= total):
                 break
+        if fallback and getattr(self, "retry_trace", None) is not None:
+            self.retry_trace.emit("catalog_fallback", strategy="artist_mbid_browse",
+                                  status="ok", returned=len(recordings))
         incomplete = total is not None and offset < total and len(recordings) < limit
         return {
             "artist_mbid": artist_mbid, "requested": limit, "returned": len(recordings),
             "recordings": recordings,
             "match_criteria": "Exact credited artist MBID; distinct recording MBIDs and normalized titles",
             "search_complete": total is not None and offset >= total,
+            **({"retrieval": "artist_mbid_browse_fallback"} if fallback else {}),
             "warning": ("Additional search pages remain." if incomplete else
                         "Fewer verified distinct titles found than requested.") if len(recordings) < limit else None,
         }

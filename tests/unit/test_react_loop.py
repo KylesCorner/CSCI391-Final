@@ -147,7 +147,11 @@ def test_invalid_control_arguments_allow_recovery():
     model = Model(final(sources="not a list"), final())
     result = ReActLoop().run(context(model))
     assert not result.tool_log[0]["result"]["ok"]
-    assert result.status == RunStatus.LOW_CONFIDENCE
+    assert result.tool_log[1]["result"]["ok"]
+    # A corrected final-answer schema is not a provider/evidence failure.
+    assert result.status == RunStatus.ANSWERED
+    assert result.confidence == "high"
+    assert result.sources == ["https://example.org/evidence"]
     assert result.steps == 2
 
 

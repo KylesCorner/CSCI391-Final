@@ -7,8 +7,8 @@ import json
 import os
 import sys
 from pathlib import Path
-from unittest.mock import Mock
 
+import httpx
 import pytest
 from mcp.types import CallToolResult, TextContent
 
@@ -131,9 +131,7 @@ def test_on_this_day_music_filter_offline(monkeypatch):
         "selected": [],
     }
 
-    response = Mock()
-    response.json.return_value = sample
-    response.raise_for_status.return_value = None
+    response = httpx.Response(200, json=sample)
 
     with WikipediaTools() as wiki:
         monkeypatch.setattr(

@@ -65,6 +65,7 @@ class ReActLoop:
         calls_used = 0
         had_error = False
         recovery_used = False
+        pending_final_schema_error = False
 
         def emit(event, **fields):
             if context.trace is not None:
@@ -151,8 +152,9 @@ class ReActLoop:
                                       RunStatus.BUDGET_EXCEEDED)
                     return finish("The model returned no answer or action.", step, RunStatus.STUCK)
                 # Compatibility with models that return text instead of final_answer.
-                status = RunStatus.LOW_CONFIDENCE if had_error else RunStatus.ANSWERED
-                return finish(content, step, status, "low" if had_error else "medium")
+                low = had_error or pending_final_schema_error
+                status = RunStatus.LOW_CONFIDENCE if low else RunStatus.ANSWERED
+                return finish(content, step, status, "low" if low else "medium")
 
             terminal = None
             stalled = False
@@ -161,6 +163,7 @@ class ReActLoop:
                 name = ""
                 arguments = {}
                 cache_hit = False
+                final_schema_error = False
                 started = time.monotonic()
                 try:
                     if not isinstance(call, dict) or not isinstance(call.get("function"), dict):
@@ -172,7 +175,8 @@ class ReActLoop:
                         raise ValueError("Invalid tool name")
                     arguments = _arguments(function.get("arguments", {}))
                     if terminal is not None or calls_used >= context.max_tool_calls:
-                        result = {"ok": False, "tool": name, "error": "Tool budget exhausted",
+                        result = {"ok": False, "tool": name, "error": ("A preceding action ended the turn; this action was not executed"
+                                  if terminal is not None else "Tool budget exhausted"),
                                   "error_category": "resource"}
                     else:
                         calls_used += 1
@@ -184,7 +188,21 @@ class ReActLoop:
                         elif name == "final_answer":
                             if len(calls) != 1:
                                 raise ValueError("Call final_answer alone after observing tool results")
-                            final = _final(arguments)
+                            # The executor owns termination status. Repair only the
+                            # exact missing-status case; never invent answer/sources.
+                            candidate = arguments
+                            repaired = set(arguments) == {"answer", "confidence", "sources"}
+                            if repaired:
+                                candidate = {**arguments, "status": "answered"}
+                            try:
+                                final = _final(candidate)
+                            except (ValueError, TypeError):
+                                final_schema_error = True
+                                raise
+                            if repaired or pending_final_schema_error:
+                                emit("final_schema_recovery", step=step,
+                                     method="missing_status_default" if repaired else "corrected_call")
+                            pending_final_schema_error = False
                             # Models cannot declare policy/budget/stall outcomes.
                             low = had_error or final["confidence"] == "low" or final["status"] != "answered"
                             status = RunStatus.LOW_CONFIDENCE if low else RunStatus.ANSWERED
@@ -212,7 +230,17 @@ class ReActLoop:
                                 RunStatus.POLICY_HALT, "low", [])
                 except Exception as exc:
                     result = failure(name, exc)
-                had_error = had_error or not result["ok"]
+                if final_schema_error:
+                    pending_final_schema_error = True
+                    emit("final_schema_error", step=step)
+                else:
+                    had_error = had_error or not result["ok"]
+                if not result["ok"] and (result.get("error_details") or {}).get("outcome_unknown") is True:
+                    # End immediately: a model cannot retry an uncertain mutation
+                    # or claim success based on ambiguous transport evidence.
+                    emit("write_outcome_unknown", step=step, tool=name, automatic_retry=False)
+                    terminal = ("The write outcome is unknown. Inspect remote state before retrying.",
+                                RunStatus.LOW_CONFIDENCE, "low", [])
                 log.append({"tool": name, "arguments": arguments, "result": result})
                 context.messages.append({"role": "tool", "tool_name": name,
                                          "content": untrusted_context(bounded_result(result))})

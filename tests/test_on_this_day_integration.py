@@ -8,8 +8,8 @@ import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace
-from unittest.mock import Mock
 
+import httpx
 from mcp.types import CallToolResult, ListToolsResult, Tool
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,9 +102,9 @@ def test_scripted_cross_provider_turn(tmp_path, monkeypatch):
     trace = Trace(tmp_path / 'traces')
     approvals = []
     with WikipediaTools(trace=trace, session_factory=session.connect) as wiki:
-        response = Mock()
-        response.json.return_value = {'births': [{'year': 1900, 'text': f'{ARTIST}, jazz pianist', 'pages': [{
-            'title': ARTIST, 'description': 'Jazz pianist'}]}]}
+        # Use a real HTTP response with status, headers and JSON, but no network.
+        response = httpx.Response(200, json={'births': [{'year': 1900, 'text': f'{ARTIST}, jazz pianist', 'pages': [{
+            'title': ARTIST, 'description': 'Jazz pianist'}]}]})
         monkeypatch.setattr(wiki._http, 'get', lambda url: response)
         with EncoreAgent(local=local, brainz=brainz, wikipedia=wiki,
                          approve=lambda *args: approvals.append(args) or False) as agent:
