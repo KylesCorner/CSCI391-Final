@@ -54,7 +54,7 @@ def _artist_stats(result, count, time_range):
 _TOOL_SPECS = [
     ("musicbrainz_search_artists", "Search artist names in MusicBrainz.", {"query": "string", "limit": "integer"}, ["query"]),
     ("musicbrainz_search_recordings", "Broad discovery search. A bare query searches recording TITLES, not performers. Do not use this for recordings BY a named artist; resolve the artist MBID and use musicbrainz_get_artist_recordings.", {"query": "string", "limit": "integer"}, ["query"]),
-    ("musicbrainz_get_artist_recordings", "Find recordings BY a resolved artist MBID, checking recording artist credits. Use after musicbrainz_search_artists when the user names an artist but no song title. Returns distinct MBIDs and song titles; do not use for an exact title search or claim these are ranked top tracks.", {"artist_mbid": "string", "limit": "integer"}, ["artist_mbid"]),
+    ("musicbrainz_get_artist_recordings", "Find recordings BY a resolved artist MBID, checking recording artist credits. Use after musicbrainz_search_artists when the user names an artist but no song title. Returns distinct MBIDs and song titles. Explicit associated_bands=true retrieves band-associated tracks, not personal performance evidence; use only when the request permits related band recordings. Do not use for an exact title search or claim these are ranked top tracks.", {"artist_mbid": "string", "limit": "integer", "associated_bands": "boolean"}, ["artist_mbid"]),
     ("musicbrainz_find_recordings", "Find recordings matching an exact title AND a specific artist. Prefer this when both are provided.", {"title": "string", "artist": "string", "limit": "integer"}, ["title", "artist"]),
     ("musicbrainz_lookup_artist", "Look up an artist by MusicBrainz ID (MBID). For a dedicated artist relationship or collaboration request use musicbrainz_get_artist_relationships instead.", {"mbid": "string"}, ["mbid"]),
     ("musicbrainz_get_artist_relationships", "Get direct artist-to-artist relationships by resolved artist MBID. Use for collaboration, band membership, and related artist questions; preserve relationship types and directions, do not infer shared recordings.", {"artist_mbid": "string", "limit": "integer"}, ["artist_mbid"]),
@@ -287,7 +287,10 @@ class BrainzTools:
             "artists": [
                 {"mbid": a.get("id"), "name": a.get("name"), "sort_name": a.get("sort-name"),
                  "type": a.get("type"), "country": a.get("country"),
-                 "disambiguation": a.get("disambiguation"), "score": a.get("score")}
+                 "disambiguation": a.get("disambiguation"), "score": a.get("score"),
+                 "life_span": a.get("life-span"),
+                 "aliases": [{"name": alias.get("name"), "type": alias.get("type")}
+                             for alias in (a.get("aliases") or [])[:10] if isinstance(alias, dict)]}
                 for a in result.get("artists", [])
             ],
         }
@@ -301,7 +304,7 @@ class BrainzTools:
             "recordings": [_recording(r) for r in result.get("recordings", [])],
         }
 
-    def musicbrainz_get_artist_recordings(self, artist_mbid: str, limit: int = 5) -> dict[str, Any]:
+    def musicbrainz_get_artist_recordings(self, artist_mbid: str, limit: int = 5, associated_bands: bool = False) -> dict[str, Any]:
         """Search an artist's recording credits, not recordings bearing their name.
 
         MBIDs identify recordings; also collapse normalized titles for a varied
@@ -309,6 +312,39 @@ class BrainzTools:
         """
         artist_mbid = _mbid(artist_mbid)
         limit = _count(limit)
+        if type(associated_bands) is not bool:
+            raise ValueError("associated_bands must be boolean")
+        if associated_bands:
+            from history_resolution import band_links
+            membership = self.musicbrainz_get_artist_relationships(artist_mbid, limit=25)
+            links = band_links(membership, artist_mbid)
+            recordings = []
+            seen = set()
+            queried = []
+            for group in list(links)[:2]:
+                queried.append(group)
+                result = self.musicbrainz_get_artist_recordings(group, limit=limit-len(recordings))
+                for record in result["recordings"]:
+                    if group in record.get("artist_mbids", []) and record["mbid"] not in seen:
+                        recordings.append(record)
+                        seen.add(record["mbid"])
+                        if len(recordings) == limit:
+                            break
+                if len(recordings) == limit:
+                    break
+            # Preserve only relevant edges in the result so model-context
+            # truncation is less likely to hide the association evidence.
+            membership = {"artist_mbid": artist_mbid,
+                          "source_url": membership.get("source_url"),
+                          "truncated": membership.get("truncated", False),
+                          "relationships": [rel for rel in membership["relationships"]
+                                            if rel.get("artist_mbid") in queried
+                                            and rel.get("relationship_type") == "member of band"
+                                            and rel.get("direction") == "forward"]}
+            return {"artist_mbid": artist_mbid, "requested": limit, "returned": len(recordings),
+                    "recordings": recordings, "band_membership": membership,
+                    "queried_band_mbids": queried,
+                    "warning": "Band association only; not proof of personal performance. At most two group catalogs examined."}
         recordings = []
         seen_ids, seen_titles = set(), set()
         offset = 0

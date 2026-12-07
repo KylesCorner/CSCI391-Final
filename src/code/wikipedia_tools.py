@@ -6,7 +6,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import re
 import sys
 
 from datetime import date, datetime
@@ -95,15 +94,14 @@ def _limit(value: int) -> int:
 # Music history filtering
 # --------------------------------------------------
 
-MUSIC_TERMS = re.compile(
-    r"\b(?:music|musical|musician|composer|singer|"
-    r"songwriter|song|album|concert|jazz|blues|"
-    r"rock|pop|rap|hip.hop|band|orchestra|opera|"
-    r"symphony|guitarist|pianist|violinist|drummer|"
-    r"clarinetist|trumpeter|saxophonist|conductor|"
-    r"recording|vocalist|bassist)\b",
-    re.IGNORECASE,
-)
+from history_request import tokens, balance_feed
+
+MUSIC_TERMS = frozenset("music musical musician musicians composer composers singer singers songwriter song album concert jazz blues rock pop rap band orchestra opera symphony guitarist pianists pianist violinist drummer clarinetist trumpeter saxophonist conductor recording vocalist bassist rapper cellist percussionist flutist organist trombonist keyboardist".split())
+
+
+def _music_terms(text):
+    words = set(tokens(text))
+    return bool(words & MUSIC_TERMS or {"hip", "hop"} <= words)
 
 
 class WikipediaTools:
@@ -378,14 +376,9 @@ class WikipediaTools:
                          cooldown=getattr(self, "retry_cooldown", None))
 
         matches: list[dict[str, Any]] = []
-        seen: set[tuple[Any, str]] = set()
+        seen: set[tuple[Any, ...]] = set()
 
-        for kind in (
-            "selected",
-            "events",
-            "births",
-            "deaths",
-        ):
+        for kind in ("births", "deaths", "selected", "events"):
 
             for event in feed.get(kind, []):
 
@@ -400,15 +393,10 @@ class WikipediaTools:
                     for page in pages[:2]
                 )
 
-                if not MUSIC_TERMS.search(
-                    description + " " + descriptions
-                ):
+                if not _music_terms(description + " " + descriptions):
                     continue
 
-                identity = (
-                    event.get("year"),
-                    description,
-                )
+                identity = (kind if kind in {"births", "deaths"} else "general", event.get("year"), description)
 
                 if identity in seen:
                     continue
@@ -439,21 +427,22 @@ class WikipediaTools:
                             article.get("title") or ""
                         ).replace("_", " "),
                         "url": article_url,
+                        "description": (article.get("description") or "")[:180],
                         "summary": (
                             article.get("extract") or ""
                         )[:500],
                     },
                 })
 
-        # Newer historical events first.
-        matches.sort(
-            key=lambda item: (
-                item["year"]
-                if isinstance(item["year"], int)
-                else -9999
-            ),
-            reverse=True,
-        )
+        # Preserve both anniversary categories under a shared result cap.
+        selected = balance_feed(matches, limit)
+        # One bounded feed read supplies a small reserve, not extra HTTP calls.
+        # Reserve entries carry identity hints only; biographies must still be read.
+        reserve = [row for row in balance_feed(matches, min(len(matches), limit + 10))
+                   if row not in selected and row['type'] in {'births', 'deaths'}][:10]
+        reserve = [{**row, 'event': row['event'][:180],
+                    'article': {**row['article'], 'summary': row['article']['summary'][:250]}}
+                   for row in reserve]
 
         return {
             "month": month,
@@ -463,8 +452,10 @@ class WikipediaTools:
                 limit,
                 len(matches),
             ),
-            "matches": matches[:limit],
+            "matches": selected,
+            "reserve_candidates": reserve,
             "candidate_count": len(matches),
+            "candidate_counts_by_type": {kind: sum(r["type"] == kind for r in matches) for kind in ("births", "deaths", "events", "selected")},
             "source": url,
             "filter": (
                 "Keyword heuristic; verify relevance "

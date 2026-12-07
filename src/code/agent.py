@@ -20,6 +20,8 @@ from history_evidence import (HistoryEvidence, is_history_recording_request, req
                               requested_genre)
 from history_workflow import HistoryWorkflow, TOOLS as HISTORY_TOOLS
 from history_composites import HistoryComposites, expand_history_log
+from history_request import event_only
+from history_playlist_write import reserve_write, create_verified_history_playlist
 from validator import FinalAnswerValidator, collect_evidence
 from procedural_memory import load_prompts
 from semantic import SemanticStore, INDEX
@@ -306,7 +308,7 @@ class EncoreAgent:
         if is_history_recording_request(prompt):
             try:
                 history_evidence = HistoryEvidence(*requested_day(prompt), genre=requested_genre(prompt),
-                    preferences=HistoryPreferences() if requested_personalization(prompt) else None)
+                    preferences=HistoryPreferences() if requested_personalization(prompt) and not event_only(prompt) else None)
             except ValueError:
                 result = AgentResult(answer="Invalid calendar date. Please supply a valid month and day.",
                                      steps=0, status=RunStatus.LOW_CONFIDENCE, confidence="low")
@@ -414,6 +416,12 @@ class EncoreAgent:
             {"role": "user", "content": prompt},
         ]
         workflow = HistoryWorkflow(history_evidence, prompt, self.trace) if history_evidence else None
+        # Historical discovery remains read-only. Reserve one explicit step and
+        # call for a separately approved write, never increase configured caps.
+        history_save_reserved = bool(workflow and reserve_write(prompt,
+            getattr(self, "runtime_mode", "online"), self.max_steps, self.max_tool_calls))
+        research_steps = self.max_steps - int(history_save_reserved)
+        research_calls = self.max_tool_calls - int(history_save_reserved)
         if workflow and self.planning:
             from planner import Planner, PlannerError
             from plan_executor import contract, validate_contract, planned_workflow, MAX_REVISIONS
@@ -441,8 +449,8 @@ class EncoreAgent:
                                 arguments=sanitized_arguments(arguments, tool=name),
                                 status='ok' if result.get('ok') else 'error',
                                 result_summary=result_summary(name, result), elapsed_ms=elapsed_ms)
-            composites = HistoryComposites(workflow, max_steps=self.max_steps,
-                                           max_tool_calls=self.max_tool_calls,
+            composites = HistoryComposites(workflow, max_steps=research_steps,
+                                           max_tool_calls=research_calls,
                                            read_trace=trace_read)
         used_openai = False
         evidence: list[dict[str, Any]] = []
@@ -488,7 +496,7 @@ class EncoreAgent:
                     # Revision is permitted only between logical actions. Reserve
                     # one step and one tool call for deterministic finalization.
                     workflow.revise_if_needed(remaining_reads=composites.remaining_reads,
-                                              remaining_steps=max(0, self.max_steps-composites.steps-1))
+                                              remaining_steps=max(0, research_steps-composites.steps-1))
                 return composites.chat(model_chat, history, tools)
             return workflow.chat(model_chat, history, tools) if workflow else model_chat(history, tools=tools)
 
@@ -572,7 +580,7 @@ class EncoreAgent:
 
         result = self.loop.run(LoopContext(
             messages=messages, tools=specs, chat=chat, execute_tool=execute,
-            max_steps=self.max_steps, max_tool_calls=self.max_tool_calls, trace=self.trace,
+            max_steps=research_steps, max_tool_calls=research_calls, trace=self.trace,
             cacheable_tools=frozenset() if workflow or exclusion is not None else frozenset(spec["name"] for spec in self.registry.tool_definitions()
                 if self.registry.metadata(spec["name"]).read_only
                 and spec["name"] not in {DETAIL_TOOL, "find_playlists", ACCOUNT_TOOL,
@@ -613,6 +621,13 @@ class EncoreAgent:
                             matched_recordings=len(history_evidence.matched()),
                             status=result.status.value, month=history_evidence.month, day=history_evidence.day,
                             source_count=len(result.sources), sources=list(result.sources))
+            # The historical plan and ReAct finalization above cover research
+            # only. A user-requested save uses the same registry and approval
+            # hook as other writes, with independently reserved budget.
+            result = create_verified_history_playlist(result, history_evidence, prompt,
+                reserved=history_save_reserved, registry=self.registry, approve=self.approve,
+                session_context=self.session_context, trace=self.trace,
+                runtime_mode=getattr(self, "runtime_mode", "online"))
         elif (deep and exclusion_count is None and not account_read and not used_openai
               and not any((row.get("result", {}).get("error_details") or {}).get("outcome_unknown") is True
                           for row in result.tool_log)
@@ -653,6 +668,9 @@ class EncoreAgent:
         elif exclusion is not None:
             validation_trace.emit("validator_outcome", outcome="skipped", revisions=0,
                                   reason="deterministic_recent_exclusion_gate")
+        elif history_evidence is not None and history_evidence.events_only:
+            validation_trace.emit("validator_outcome", outcome="skipped", revisions=0,
+                                  reason="deterministic_biographical_event_gate")
         elif not self.validator_enabled:
             validation_trace.emit("validator_outcome", outcome="disabled", revisions=0)
         else:
@@ -849,7 +867,7 @@ def main() -> None:
                 from history_diagnostics import history_report
                 try:
                     month, day = requested_day(prompt)
-                    report = history_report(month, day, result.tool_log, genre=requested_genre(prompt), personalized=requested_personalization(prompt))
+                    report = history_report(month, day, result.tool_log, genre=requested_genre(prompt), personalized=requested_personalization(prompt), prompt=prompt)
                     print("\n" + report, file=sys.stderr if args.json else sys.stdout)
                 except Exception as exc:
                     print(f"History diagnostics unavailable: {type(exc).__name__}", file=sys.stderr)
