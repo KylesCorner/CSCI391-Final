@@ -12,20 +12,23 @@ Restore version-controlled procedural instructions and the original reference co
 
 | File | Runtime role |
 |---|---|
-| `prompts/system_v2.md` | Base agent instructions, adapted midterm guidance and six decision examples |
+| `prompts/system_v3.md` | Active base instructions: system_v2 plus configured-account guidance |
+| `prompts/system_v2.md` | Previous version, retained for reproducibility |
 | `prompts/history_v1.md` | Existing read-only On This Day instructions |
 | `prompts/cloud_v1.md` | Existing OpenAI specialist instructions |
 | `prompts/system_v1.md` | Historical midterm reference; inactive |
-| `prompts/episodic_summary_v1.md` | Preserved for Milestone 0C; inactive |
-| `prompts/episodic_quality_v1.md` | Preserved for Milestone 0C; inactive |
+| `prompts/episodic_summary_v1.md` | Used by opt-in episodic memory |
+| `prompts/episodic_quality_v1.md` | Used by opt-in episodic memory |
 
 The loader selects fixed filenames from a repository-relative directory, independently of the working directory. Prompts are loaded once per agent instance. A missing, unreadable, oversized, incorrectly encoded or core-mismatched file falls back to the bundled prompt. The versioned file must retain the exact protected core text. The prompt files are trusted developer configuration; they do not themselves enforce security. Actual permission checks and execution budgets remain in code. Planner, router and validator prompts are unchanged.
+
+The account-access fix initially appended account guidance at runtime, violating the baseline prompt equality test. That guidance now lives exclusively in `system_v3.md`. The original core remains the fallback when the file is unavailable; deterministic account reads remain available in code. Feature-specific runtime instructions (offline, episodic, semantic, historical) are still composed separately, so the base prompt hash is not a hash of every possible complete runtime system message.
 
 Each turn logs `procedural_memory` with the configured version, source (`versioned_file` or `bundled`), effective prompt SHA-256 and fallback reason for each component. The event logs configured prompts, not which providers were actually called. It does not contain the prompt text or user data. This provenance supports repeatable experiments. Changing prompt content can change model behavior; passing unit tests does not establish that live accuracy or latency improves.
 
 ## Knowledge corpus
 
-Six midterm documents have been restored under `knowledge/`. See `docs/KNOWLEDGE_CORPUS.md`. These historical notes have not been revalidated against live API documentation. They are not loaded into the system prompt, and this stage does not index or retrieve them automatically. Semantic indexing and retrieval evaluation remain Milestone 0D.
+Six midterm documents have been restored under `knowledge/`. See `docs/KNOWLEDGE_CORPUS.md`. These historical notes have not been revalidated against live API documentation. They are not loaded into the system prompt. Milestone 0D subsequently restored explicit semantic indexing and retrieval.
 
 ## Acceptance tests
 
@@ -47,8 +50,8 @@ uv run python src/code/agent.py --local-only --debug \
 jq 'select(.event == "procedural_memory")' "$(ls -t traces/*.jsonl | head -n 1)"
 ```
 
-Expected: `prompts.system.version` is `system_v2`, `source` is `versioned_file`, the hash is present, and `fallback_reason` is null. The ordinary route, tool and validator events should still be present. Provider results and model judgments may vary. For planner integration, repeat an existing On This Day smoke query with `--history-composites --planning` and verify the corresponding plan and validator outcomes.
+Expected: `prompts.system.version` is `system_v3`, `source` is `versioned_file`, the hash is present, and `fallback_reason` is null. The ordinary route, tool and validator events should still be present. Provider results and model judgments may vary. For planner integration, repeat an existing On This Day smoke query with `--history-composites --planning` and verify the corresponding plan and validator outcomes.
 
 ## Remaining work
 
-Milestone 0B is implemented; full regression and live smoke acceptance remain to be verified on the target environment. No episodic persistence, semantic retrieval, working-memory compression, `--forget`, checkpoints, offline runtime or write-policy parity changes are included. The previous midterm prompt mentions legacy tools and policies; only the adapted version is active. Additional prompt guidance increases the input context, and its live latency and answer-quality impact is not yet measured.
+Milestone 0B acceptance previously passed. This follow-up changes account-related procedural guidance only; the other memory stores and executor policies are unchanged. Full regression verification of system_v3 remains to be performed on the target environment. The original midterm prompt mentions legacy tools and policies; only the adapted version is active. Additional prompt guidance increases the input context, and its live latency and answer-quality impact is not yet measured.

@@ -1,4 +1,3 @@
-
 """Agent orchestration tests: offline by default, live opt-in."""
 
 import os
@@ -132,7 +131,14 @@ def test_new_feedback_dispatch_and_registry_reuse(monkeypatch):
     with EncoreAgent(local=local, brainz=brainz) as agent:
         names = [row["name"] for row in agent.registry.tool_definitions()]
         assert len(names) == len(set(names))
-        assert set(names) == {row["name"] for row in brainz_definitions()} | {row["name"] for row in SPECS}
+        expected = ({row["name"] for row in brainz_definitions()}
+                    | {row["name"] for row in SPECS}
+                    | {"get_playlist_contents"})
+        # Account identity is only registered when the provider implements
+        # authentication validation; FakeBrainz deliberately does not.
+        assert set(names) == expected
+        assert agent.registry.metadata("get_playlist_contents").read_only
+        assert agent.registry.metadata("get_playlist_contents").source == "ListenBrainz"
         assert not {"get_recent_listens", "search_recordings", "lookup_artist"}.intersection(names)
         result = agent.ask("Read feedback", allow_cloud=False)
     assert result.tool_log[0]["result"]["ok"]
@@ -140,6 +146,7 @@ def test_new_feedback_dispatch_and_registry_reuse(monkeypatch):
     available = {row["function"]["name"] for row in local.requests[0][1]}
     assert {"get_feedback", "listenbrainz_recent_listens", "final_answer"} <= available
     assert "create_playlist" not in available
+    assert "get_playlist_contents" not in available
 
 
 @pytest.mark.parametrize("first", [{"content": ""}, call_tool(

@@ -1,0 +1,44 @@
+{
+  "fixture": "synthetic long multi-turn transcript; not live music data",
+  "turns": 12,
+  "estimated_reduction_percent": 60.97,
+  "runs": {
+    "compression_off": {
+      "method": "deterministic_extractive",
+      "reason": "disabled",
+      "estimated_tokens_before": 14122,
+      "estimated_tokens_after": 14122,
+      "estimated_tokens_saved": 0,
+      "context_budget": 8192,
+      "trigger_tokens": 5734,
+      "target_met": false,
+      "compressed_messages": 0,
+      "collapsed_exchanges": 0,
+      "estimate_method": "utf8_bytes_div_4_plus_message_overhead",
+      "extra_model_calls": 0,
+      "structured_records_retained": 12,
+      "structured_records_expected": 12,
+      "protected_messages_identical": true,
+      "message_count": 50
+    },
+    "compression_on": {
+      "method": "deterministic_extractive",
+      "reason": "compressed",
+      "estimated_tokens_before": 14122,
+      "estimated_tokens_after": 5512,
+      "estimated_tokens_saved": 8610,
+      "context_budget": 8192,
+      "trigger_tokens": 5734,
+      "target_met": true,
+      "compressed_messages": 22,
+      "collapsed_exchanges": 11,
+      "estimate_method": "utf8_bytes_div_4_plus_message_overhead",
+      "extra_model_calls": 0,
+      "structured_records_retained": 12,
+      "structured_records_expected": 12,
+      "protected_messages_identical": true,
+      "message_count": 39
+    }
+  },
+  "limits": "Estimated size only. Structured fixture retention does not measure arbitrary prose or LLM recall accuracy."
+}

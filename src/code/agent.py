@@ -25,6 +25,11 @@ from history_composites import HistoryComposites, expand_history_log
 from validator import FinalAnswerValidator, collect_evidence
 from procedural_memory import load_prompts
 from semantic import SemanticStore, INDEX
+from working_memory import CompressionConfig, compress_context
+from playlist_access import (DETAIL_TOOL, DETAIL_SCHEMA, LISTING_DESCRIPTION, APPEND_GUIDANCE,
+                             PlaylistResponseError, metadata_only, get_playlist_contents)
+from account_access import (ACCOUNT_TOOL, ACCOUNT_SCHEMA,
+                            account_read_intent, account_chat, get_account_info)
 from episodic import EpisodicMemory, EpisodicStore, OllamaEmbedder, SessionSummarizer, OutcomeTrace
 from history_preferences import HistoryPreferences, requested_personalization, TOOL as PREFERENCE_TOOL, GENRE_TOOL
 
@@ -103,6 +108,7 @@ class EncoreAgent:
         planning: bool = False, validator: bool = True,
         episodic: EpisodicMemory | None = None, enable_episodic: bool = False,
         semantic: SemanticStore | None = None, enable_semantic: bool = False,
+        working_memory: CompressionConfig | None = None,
     ) -> None:
         if any(type(value) is not int or value < 1 for value in (max_steps, max_tool_calls)):
             raise ValueError("Agent budgets must be positive integers")
@@ -110,6 +116,7 @@ class EncoreAgent:
         self.cloud = cloud
         self.loop = loop if loop is not None else ReActLoop()
         self._history: list[dict[str, Any]] = []
+        self.working_memory = working_memory if working_memory is not None else CompressionConfig()
         self.brainz = brainz if brainz is not None else BrainzTools()
         self.music = music if music is not None else MusicTools(self.brainz)
         self.approve = approve
@@ -146,6 +153,11 @@ class EncoreAgent:
             if spec["name"] in {"verify_recordings", "get_top_recordings_for_artist"}:
                 source = "MusicBrainz" if spec["name"] == "verify_recordings" else "ListenBrainz+MusicBrainz"
             dispatcher = self.music.execute_tool
+            if spec["name"] == "find_playlists":
+                definition = dict(definition, description=LISTING_DESCRIPTION)
+                dispatcher = self._list_playlist_metadata
+            if spec["name"] == "add_playlist_items":
+                definition = dict(definition, description=definition["description"] + APPEND_GUIDANCE)
             if spec["name"] == "search_past_sessions" and self.episodic is not None:
                 definition = dict(definition, description=(
                     "Retrieve user-scoped prior-session summaries using semantic similarity and recency. "
@@ -158,6 +170,16 @@ class EncoreAgent:
                 dispatcher = self._search_knowledge
             self.registry.register_group([definition], dispatcher,
                 metadata=ToolMetadata(source=source, cost="free", read_only=spec["read_only"]))
+        # Reuse the configured MusicTools transport. Offline fixture transports
+        # still enforce their own no-network boundary.
+        if callable(getattr(self.music, "_get", None)) and callable(getattr(self.music, "find_playlists", None)):
+            self.registry.register(DETAIL_SCHEMA, self._get_playlist_contents,
+                                   metadata=ToolMetadata(source="ListenBrainz", cost="free", read_only=True))
+        # Register only on providers implementing the authentication check. The
+        # offline fixture provider has no live account identity capability.
+        if callable(getattr(self.brainz, "validate_listenbrainz_token", None)):
+            self.registry.register(ACCOUNT_SCHEMA, self._get_account_info,
+                                   metadata=ToolMetadata(source="ListenBrainz", cost="free", read_only=True))
         self.history_composites = history_composites
         self.planning = planning
         self.validator_enabled = validator
@@ -170,6 +192,27 @@ class EncoreAgent:
         self._owns_cloud = cloud is None
         self._owns_local = local is None
         self._owns_music = music is None
+
+    def _list_playlist_metadata(self, name, arguments):
+        from tool_result import ToolFailure, failure
+        result = self.music.execute_tool(name, arguments)
+        try:
+            return metadata_only(result)
+        except PlaylistResponseError as exc:
+            return failure(name, ToolFailure(str(exc), "fatal"))
+
+    def _get_playlist_contents(self, **arguments):
+        from tool_result import ToolFailure
+        try:
+            return get_playlist_contents(self.music, **arguments)
+        except PlaylistResponseError as exc:
+            raise ToolFailure(str(exc), "fatal") from None
+
+    def _get_account_info(self):
+        if getattr(self, "runtime_mode", "online") != "online":
+            from tool_result import ToolFailure
+            raise ToolFailure("Live account information unavailable offline", "resource")
+        return get_account_info(self.brainz)
 
     def _search_knowledge(self, name, arguments):
         from tool_result import ToolFailure, failure
@@ -260,7 +303,16 @@ class EncoreAgent:
                 self.trace.emit("turn_result", status=result.status.value, confidence=result.confidence, source_count=len(result.sources))
                 return result
 
-        if history_evidence:
+        account_read = None
+        if not history_evidence and getattr(self, "runtime_mode", "online") == "online":
+            candidate = account_read_intent(prompt)
+            if candidate and candidate in {spec["name"] for spec in self.registry.tool_definitions()}:
+                account_read = candidate
+        if account_read:
+            from router import RouteDecision
+            decision = RouteDecision((Domain.LIBRARY,), reason="configured_account_read")
+            self.trace.emit("account_read_config", tool=account_read, method="deterministic_read_only")
+        elif history_evidence:
             # Exact feature detection already establishes the needed domains;
             # do not spend a model call on routing this known workflow.
             from router import RouteDecision
@@ -296,10 +348,17 @@ class EncoreAgent:
 
         history_tools = HISTORY_TOOLS | ({PREFERENCE_TOOL, GENRE_TOOL} if history_evidence and history_evidence.preferences is not None else set())
         specs = self.router.filter_tools(self.registry.tool_definitions(), decision)
+        if account_read:
+            # Restrict simple account reads to the selected read-only tool.
+            specs = [spec for spec in self.registry.tool_definitions()
+                     if spec["name"] == account_read and self.registry.metadata(spec["name"]).read_only]
+        elif not history_evidence and (decision.all_domains or Domain.LIBRARY in decision.domains or Domain.LISTENING in decision.domains):
+            if getattr(self, "runtime_mode", "online") == "online" and not any(spec["name"] == ACCOUNT_TOOL for spec in specs):
+                specs.extend(spec for spec in self.registry.tool_definitions() if spec["name"] == ACCOUNT_TOOL)
         if history_evidence:
             # The first slice is deliberately read-only, even on route recovery.
             specs = [spec for spec in specs if spec["name"] in history_tools and self.registry.metadata(spec["name"]).read_only]
-        elif allow_cloud:
+        elif allow_cloud and not account_read:
             specs.append(CLOUD_TOOL)
         if history_evidence and self.history_composites:
             history_tools = history_tools - {'verify_recordings'}
@@ -360,8 +419,29 @@ class EncoreAgent:
         evidence: list[dict[str, Any]] = []
         declined_writes = set()
 
+        if self.working_memory.enabled:
+            from llm import _context_length
+            context_budget = _context_length()
+            self.trace.emit("working_memory_config", enabled=True, threshold=self.working_memory.threshold,
+                            keep_recent=self.working_memory.keep_recent, context_budget=context_budget,
+                            scope="general_react_inference_only", history_controller_compacts_itself=True)
+
         def model_chat(history, *, tools):
             provider_tools = [{"type": "function", "function": spec} for spec in tools]
+            # Historical controller already supplies compact state and restricted
+            # schemas. Never alter that state, the original transcript or the
+            # authoritative execution/validator evidence. No extra model calls.
+            if self.working_memory.enabled and not workflow:
+                try:
+                    projection = compress_context(history, tools=provider_tools,
+                                                  budget=context_budget, config=self.working_memory)
+                    history = projection.messages
+                    self.trace.emit("working_memory_compression" if projection.saved else "working_memory_budget",
+                                    **projection.trace_fields())
+                except Exception as exc:
+                    # Projection is optional: report the failure without losing
+                    # the original context or pretending compression succeeded.
+                    self.trace.emit("working_memory_error", error_type=type(exc).__name__, fallback="original_context")
             try:
                 return self.local.chat(history, tools=provider_tools)
             finally:
@@ -370,6 +450,8 @@ class EncoreAgent:
                     self.trace.emit('ollama_metrics', **metrics)
 
         def chat(history, *, tools):
+            if account_read:
+                return account_chat(account_read, evidence, tools)
             if composites:
                 if self.planning and workflow:
                     # Revision is permitted only between logical actions. Reserve
@@ -381,6 +463,8 @@ class EncoreAgent:
 
         def recover_tools():
             available = self.registry.tool_definitions()
+            if account_read:
+                return [spec for spec in available if spec["name"] == account_read and self.registry.metadata(spec["name"]).read_only]
             if history_evidence:
                 return [spec for spec in available if spec["name"] in history_tools and self.registry.metadata(spec["name"]).read_only]
             if allow_cloud:
@@ -442,7 +526,8 @@ class EncoreAgent:
             messages=messages, tools=specs, chat=chat, execute_tool=execute,
             max_steps=self.max_steps, max_tool_calls=self.max_tool_calls, trace=self.trace,
             cacheable_tools=frozenset() if workflow else frozenset(spec["name"] for spec in self.registry.tool_definitions()
-                if self.registry.metadata(spec["name"]).read_only),
+                if self.registry.metadata(spec["name"]).read_only
+                and spec["name"] not in {DETAIL_TOOL, "find_playlists", ACCOUNT_TOOL}),
             recover_tools=recover_tools,
         ))
         if history_evidence:
@@ -478,7 +563,7 @@ class EncoreAgent:
                             matched_recordings=len(history_evidence.matched()),
                             status=result.status.value, month=history_evidence.month, day=history_evidence.day,
                             source_count=len(result.sources), sources=list(result.sources))
-        elif deep and not used_openai and result.status in {RunStatus.ANSWERED, RunStatus.LOW_CONFIDENCE}:
+        elif deep and not account_read and not used_openai and result.status in {RunStatus.ANSWERED, RunStatus.LOW_CONFIDENCE}:
             try:
                 result.answer = self._consult_openai(prompt, prompt, result.tool_log)
                 used_openai = True
@@ -492,7 +577,12 @@ class EncoreAgent:
         result.used_openai = used_openai
         unvalidated = result.final_answer
         validation_trace = OutcomeTrace(self.trace) if episodic is not None else self.trace
-        if not self.validator_enabled:
+        if account_read:
+            # The bounded controller renders directly from its observed read;
+            # a generative validator must not replace current account evidence.
+            validation_trace.emit("validator_outcome", outcome="skipped", revisions=0,
+                                  reason="deterministic_account_read")
+        elif not self.validator_enabled:
             validation_trace.emit("validator_outcome", outcome="disabled", revisions=0)
         else:
             try:
@@ -546,7 +636,17 @@ class EncoreAgent:
                              {"role": "assistant", "content": result.answer}]
         else:
             self._history = messages[1:]
-        if episodic is not None:
+        live_playlist_read = (any(row["tool"] in {DETAIL_TOOL, "find_playlists"} for row in result.tool_log)
+                              and all(row["tool"] == "final_answer" or
+                                      (row["tool"] in {spec["name"] for spec in self.registry.tool_definitions()}
+                                       and self.registry.metadata(row["tool"]).read_only)
+                                      for row in result.tool_log))
+        if episodic is not None and (account_read or live_playlist_read or any(row["tool"] == ACCOUNT_TOOL for row in result.tool_log)):
+            # Account identity and access are live operational state, not stable
+            # episodic facts. Do not send these reads to the memory summarizer.
+            self.last_episodic_status = "skipped"
+            self.trace.emit("episodic_skip", reason="live_account_state_not_indexed")
+        elif episodic is not None:
             try:
                 self.last_episodic_status = episodic.remember(
                     prompt, result, validation_trace.outcome, expand_history_log(result.tool_log), self.trace)
@@ -573,15 +673,23 @@ def main() -> None:
     parser.add_argument("--semantic", action="store_true", help="Enable indexed local documentation (online only)")
     parser.add_argument("--episodic", action="store_true",
                         help="Opt in to user-scoped persistent episodic memory (online, configured Ollama)")
+    parser.add_argument("--working-memory", action="store_true", help="Enable non-destructive working-context compression")
+    parser.add_argument("--compression-threshold", type=float, default=0.70, help="Estimated context utilization trigger (default: 0.70)")
+    parser.add_argument("--compression-keep-recent", type=int, default=6, help="Preserve at least this many recent messages (default: 6)")
     parser.add_argument("--debug", action="store_true", help="Print tool calls")
     parser.add_argument("--history-composites", action="store_true", help="Enable bounded historical composite reads (experimental)")
     parser.add_argument("--planning", action="store_true", help="Enable experimental On This Day Plan-and-Execute")
-    parser.add_argument("--disable", action="append", choices=["planning", "validator"], default=[], help="Disable an experimental pattern")
+    parser.add_argument("--disable", action="append", choices=["planning", "validator", "compression"], default=[], help="Disable an experimental pattern")
     parser.add_argument("--max-steps", type=int, default=12, help="ReAct step budget (default: 12)")
     parser.add_argument("--max-tool-calls", type=int, default=16, help="Tool-call budget (default: 16)")
     parser.add_argument("--interactive", action="store_true", help="Keep an in-process conversation")
     parser.add_argument("--json", action="store_true", help="Print structured final answers")
     args = parser.parse_args()
+    try:
+        working_memory = CompressionConfig(enabled=args.working_memory and "compression" not in args.disable,
+                                           threshold=args.compression_threshold, keep_recent=args.compression_keep_recent)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.debug:
         logger = logging.getLogger('encore.ollama')
         logger.setLevel(logging.INFO)
@@ -675,7 +783,8 @@ def main() -> None:
     with runtime_agent(EncoreAgent, mode=args.mode, offline_model=args.offline_model or "scripted",
                        max_steps=args.max_steps, max_tool_calls=args.max_tool_calls,
                        approve=approve, history_composites=args.history_composites, planning=planning,
-                       validator="validator" not in args.disable, enable_episodic=args.episodic, enable_semantic=args.semantic) as agent:
+                       validator="validator" not in args.disable, enable_episodic=args.episodic, enable_semantic=args.semantic,
+                       working_memory=working_memory) as agent:
         if args.prompt:
             prompt = " ".join(args.prompt)
             display(agent.ask(prompt, deep=args.deep, allow_cloud=allow_cloud), prompt)

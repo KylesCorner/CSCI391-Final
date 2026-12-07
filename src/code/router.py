@@ -34,8 +34,11 @@ Choose all needed domains for multi-part requests:
   NOT a user's plays, listening activity, or ListenBrainz account information.
 - catalog: recording/artist identity, metadata, relationships and verification.
 - discovery: recommendations, radio and new releases.
-- library: playlist saves, exports and feedback changes. An unsaved list of
-  historical recordings needs history and catalog, not library.
+- library: reading/listing/finding existing ListenBrainz playlists, configured
+  account username or authentication status, playlist saves, exports and feedback
+  changes. Reading playlists, their tracks or checking account identity is library, NOT listening.
+  Add a track chosen from the catalog to an existing playlist: both library and catalog.
+  An unsaved list of historical recordings needs history and catalog, not library.
 - memory: saved preferences and previous Encore conversations.
 Examples:
 "Show my five most recent listens" -> {"domains":["listening"]}
@@ -43,6 +46,11 @@ Examples:
 "Show my listening history" -> {"domains":["listening"]}
 "Which songs have I marked as loved?" -> {"domains":["listening"]}
 "Mark this recording as loved" -> {"domains":["library"]}
+"Can you view the playlists on my ListenBrainz account?" -> {"domains":["library"]}
+"What's my ListenBrainz username?" -> {"domains":["library"]}
+"What recordings are in my Jazz Clarinet playlist?" -> {"domains":["library"]}
+"Add a unique Benny Goodman recording to that playlist" -> {"domains":["catalog","library"]}
+"Show my playlists and my recent plays" -> {"domains":["library","listening"]}
 "Tell me the history of bebop" -> {"domains":["history"]}
 "What happened in music on this day?" -> {"domains":["history"]}
 "What happened in music history on November 21? Give related recordings" -> {"domains":["history","catalog"]}
@@ -59,7 +67,7 @@ _TOOLS = {
     Domain.CATALOG: {"search_recordings", "lookup_artist", "get_top_recordings_for_artist",
         "verify_recordings"},
     Domain.DISCOVERY: {"get_fresh_releases", "lb_radio", "listenbrainz_recommend_recordings"},
-    Domain.LIBRARY: {"find_playlists", "create_playlist", "add_playlist_items",
+    Domain.LIBRARY: {"get_account_info", "find_playlists", "get_playlist_contents", "create_playlist", "add_playlist_items",
         "remove_playlist_items", "set_feedback", "export_playlist", "delete_playlist"},
     Domain.MEMORY: {"search_past_sessions", "search_music_knowledge", "note_preference"},
 }
@@ -114,7 +122,7 @@ def parse_route(raw: str) -> RouteDecision:
 
 
 class ToolRouter:
-    def __init__(self, classifier: Callable[[str], str] | None = None):
+    def __init__(self, classifier: Callable[[str], str] | None = None) -> None:
         self.classifier = classifier
 
     def route(self, prompt: str) -> RouteDecision:

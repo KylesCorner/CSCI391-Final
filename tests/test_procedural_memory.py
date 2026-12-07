@@ -15,7 +15,7 @@ CORE = "Core rules.\n"
 
 
 def write_prompt(root, content):
-    (root / "system_v2.md").write_bytes(content)
+    (root / f"{PROMPT_VERSIONS['system']}.md").write_bytes(content)
 
 
 def test_load_versioned_file_and_hash(tmp_path):
@@ -24,7 +24,7 @@ def test_load_versioned_file_and_hash(tmp_path):
     prompt = load_prompt("system", CORE, root=tmp_path)
     assert prompt.text == content
     assert prompt.provenance() == {
-        "version": "system_v2", "source": "versioned_file",
+        "version": "system_v3", "source": "versioned_file",
         "sha256": hashlib.sha256(content.encode()).hexdigest(), "fallback_reason": None,
     }
 
@@ -46,7 +46,7 @@ def test_fallback(tmp_path, content, reason):
 
 
 def test_unreadable_file(tmp_path):
-    (tmp_path / "system_v2.md").mkdir()
+    (tmp_path / f"{PROMPT_VERSIONS['system']}.md").mkdir()
     assert load_prompt("system", CORE, root=tmp_path).reason == "unreadable"
 
 
@@ -71,6 +71,11 @@ def test_real_prompts_preserve_original_core_and_ignore_cwd(tmp_path, monkeypatc
     assert all(p.source == "versioned_file" for p in prompts.values())
     assert prompts["system"].text.startswith(constants["SYSTEM_PROMPT"].rstrip())
     assert "ILLUSTRATIVE FEW-SHOT DECISIONS" in prompts["system"].text
+    assert prompts["system"].version == "system_v3"
+    previous = (ROOT / "prompts" / "system_v2.md").read_text(encoding="utf-8").rstrip()
+    assert prompts["system"].text.startswith(previous + "\n")
+    assert prompts["system"].text.count("CONFIGURED ACCOUNT (online mode;") == 1
+    assert "Never request or reveal tokens" in prompts["system"].text
     assert prompts["history"].text == constants["HISTORY_PROMPT"]
     assert prompts["cloud"].text == constants["CLOUD_PROMPT"]
 
@@ -112,5 +117,9 @@ def test_agent_uses_versioned_prompt_and_traces_hash(tmp_path, monkeypatch):
         prompt = agent.procedural_prompts["system"]
     assert result.status == RunStatus.ANSWERED
     assert local.messages[0]["content"] == prompt.text
+    assert prompt.version == "system_v3"
+    assert "CONFIGURED ACCOUNT (online mode;" in local.messages[0]["content"]
     event = next(e for e in events if e["event"] == "procedural_memory")
     assert event["prompts"]["system"] == prompt.provenance()
+    assert event["prompts"]["system"]["sha256"] == hashlib.sha256(
+        local.messages[0]["content"].encode("utf-8")).hexdigest()

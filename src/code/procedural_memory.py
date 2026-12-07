@@ -6,7 +6,7 @@ from hashlib import sha256
 from pathlib import Path
 
 PROMPT_ROOT = Path(__file__).resolve().parents[2] / "prompts"
-PROMPT_VERSIONS = {"system": "system_v2", "history": "history_v1", "cloud": "cloud_v1"}
+PROMPT_VERSIONS = {"system": "system_v3", "history": "history_v1", "cloud": "cloud_v1"}
 MAX_PROMPT_BYTES = 32_768
 
 
